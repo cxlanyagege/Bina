@@ -1,6 +1,6 @@
 # Bina for macOS
 
-Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, and running automation rules. The interface and built-in help use Simplified Chinese.
+Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, running automation rules, and applying one-click fixes. The interface and built-in help use Simplified Chinese.
 
 ## Run locally
 
@@ -70,6 +70,10 @@ After a rule triggers automatically, its exit actions run when any condition bec
 Close the window to leave rules active in the Bina process. On wake or after a clock or time zone change, Bina checks the current conditions. Quitting Bina stops scheduling. The play button runs the entry actions once, including for a disabled rule. Each row shows the latest run and any failed actions. Rules and results are kept in `~/Library/Application Support/cxlanyagege.Bina.Mac/AutomationRules.json`. Bina loads existing rule formats and upgrades the file on the next successful save.
 
 Shortcuts are selected by identity. Set up any permissions and input handling in the Shortcuts app. Bina waits up to 60 seconds for the command to report its result. [Run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+
+## Troubleshooting
+
+Select Troubleshooting (`疑难杂症`) in the tools sidebar and click **Rebuild Parallels Desktop Shared Applications Folder**. The button immediately and permanently deletes the direct child directories of `~/Applications (Parallels)` and their contents. The tool reports the number of directories deleted and any failures.
 
 ## Development
 

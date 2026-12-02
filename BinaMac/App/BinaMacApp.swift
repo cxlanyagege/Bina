@@ -13,7 +13,11 @@ struct BinaMacApp: App {
     var body: some Scene {
         let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Bina"
         WindowGroup(displayName, id: "main") {
-            MainWindowContent(keepAwake: delegate.keepAwake, automation: delegate.automation)
+            MainWindowContent(
+                keepAwake: delegate.keepAwake,
+                automation: delegate.automation,
+                troubleshooting: delegate.troubleshooting
+            )
         }
         .defaultSize(width: 680, height: 440)
         .commands {
@@ -37,6 +41,7 @@ struct BinaMacApp: App {
 final class BinaMacAppDelegate: NSObject, NSApplicationDelegate {
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
+    let troubleshooting = TroubleshootingModel()
 
     override init() {
         let displaySession = KeepAwakeSession(assertion: IdleSleepAssertion(target: .display)) {

@@ -5,10 +5,12 @@ struct MainWindowContent: View {
         case keepAwake
         case appManagement
         case automation
+        case troubleshooting
     }
 
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
+    let troubleshooting: TroubleshootingModel
     @State private var selection: Tool? = .keepAwake
     @State private var didRequestAppManagementDiskAccess = false
     @State private var appManagement = AppManagementModel()
@@ -26,6 +28,9 @@ struct MainWindowContent: View {
                     NavigationLink(value: Tool.automation) {
                         Label("自动任务", systemImage: "clock.badge.checkmark")
                     }
+                    NavigationLink(value: Tool.troubleshooting) {
+                        Label("疑难杂症", systemImage: "wrench.and.screwdriver")
+                    }
                 }
             }
             .listStyle(.sidebar)
@@ -38,6 +43,8 @@ struct MainWindowContent: View {
                 AppManagementView(model: appManagement, didRequestDiskAccess: $didRequestAppManagementDiskAccess)
             case .automation:
                 AutomationView(model: automation)
+            case .troubleshooting:
+                TroubleshootingView(model: troubleshooting)
             }
         }
         .frame(minWidth: 480, minHeight: 320)
