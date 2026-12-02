@@ -112,11 +112,6 @@ struct AutomationSnapshot {
     var runningApplicationIDs: Set<String> = []
 }
 
-struct AutomationApplication: Codable, Equatable, Sendable {
-    let bundleIdentifier: String
-    let name: String
-}
-
 enum AutomationPowerSource: String, Codable, CaseIterable, Sendable {
     case external
     case battery

@@ -366,13 +366,7 @@ struct AutomationRuleEditor: View {
             let url = try result.get()
             let hasAccess = url.startAccessingSecurityScopedResource()
             defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
-            let metadata = try ApplicationBundleMetadata(reading: url)
-            guard let identifier = metadata.bundleIdentifier else { throw CocoaError(.fileReadCorruptFile) }
-            let name =
-                Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-                ?? url.deletingPathExtension().lastPathComponent
-            let condition = AutomationCondition.applicationRunning(
-                AutomationApplication(bundleIdentifier: identifier, name: name))
+            let condition = AutomationCondition.applicationRunning(try AutomationApplication(reading: url))
             if let id = replacedApplicationModule {
                 guard let index = conditions.firstIndex(where: { $0.id == id }) else { return }
                 conditions[index].value = condition
@@ -383,7 +377,7 @@ struct AutomationRuleEditor: View {
         } catch let error as CocoaError where error.code == .userCancelled {
             return
         } catch {
-            saveError = "无法读取应用信息，请选择一个有效的 macOS 应用。"
+            saveError = "无法读取应用标识，请重新选择 .app 文件。"
         }
     }
 

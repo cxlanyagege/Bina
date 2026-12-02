@@ -61,7 +61,7 @@ Choose Move to Trash to move the reviewed application and the selected related i
 
 Select Automation (`自动任务`) in the tools sidebar and click the toolbar plus button. Use Add Condition to insert a time window, power condition, or running app condition. Select the weekdays for a time window and choose All Day or enter its start and end times. Overnight windows belong to the weekday on which they start. Bina uses the Mac's local time. During daylight saving transitions, a skipped boundary advances to the next valid time and a repeated boundary uses its first occurrence.
 
-Select an app in the file picker for a running app condition. Bina matches its bundle identifier while any instance is running, including when the app is in the background or its windows are closed. [Apple's running applications API](https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications)
+Select a Mac app or an app installed by PlayCover in the file picker. Bina matches its bundle identifier while any instance is running, including when the app is in the background or its windows are closed. [Apple's running applications API](https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications)
 
 Use Add Action to insert Bina switches or existing macOS shortcuts. Bina runs actions from top to bottom and continues after an individual failure. New rules start enabled and run when all their conditions become true. Launching Bina, enabling a rule, or changing its behavior establishes the current state as the starting point.
 
