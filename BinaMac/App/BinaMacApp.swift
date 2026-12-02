@@ -13,7 +13,7 @@ struct BinaMacApp: App {
     var body: some Scene {
         let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Bina"
         WindowGroup(displayName, id: "main") {
-            MainWindowContent(keepAwake: delegate.keepAwake)
+            MainWindowContent(keepAwake: delegate.keepAwake, automation: delegate.automation)
         }
         .defaultSize(width: 680, height: 440)
         .commands {
@@ -36,23 +36,36 @@ struct BinaMacApp: App {
 @MainActor
 final class BinaMacAppDelegate: NSObject, NSApplicationDelegate {
     let keepAwake: KeepAwakeModel
+    let automation: AutomationModel
 
     override init() {
         let displaySession = KeepAwakeSession(assertion: IdleSleepAssertion(target: .display)) {
             ControlCenter.shared.reloadControls(ofKind: KeepAwakeControlConfiguration.kind)
         }
         let systemSession = KeepAwakeSession(assertion: IdleSleepAssertion(target: .system))
-        keepAwake = KeepAwakeModel(displaySession: displaySession, systemSession: systemSession)
+        let keepAwake = KeepAwakeModel(displaySession: displaySession, systemSession: systemSession)
+        self.keepAwake = keepAwake
+        automation = AutomationModel(
+            readKeepAwake: keepAwake.state(of:),
+            setKeepAwake: { setting, enabled in
+                try keepAwake.setEnabled(enabled, for: setting)
+            })
         super.init()
         AppDependencyManager.shared.add(
             key: KeepAwakeControlConfiguration.sessionDependencyKey, dependency: displaySession)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        automation.start()
         ControlCenter.shared.reloadControls(ofKind: KeepAwakeControlConfiguration.kind)
     }
 
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        automation.stop()
         keepAwake.shutdown()
         ControlCenter.shared.reloadControls(ofKind: KeepAwakeControlConfiguration.kind)
     }

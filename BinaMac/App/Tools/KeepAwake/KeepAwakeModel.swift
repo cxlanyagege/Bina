@@ -3,6 +3,17 @@ import KeepAwakeCore
 import OSLog
 import Observation
 
+enum KeepAwakeSetting: String, Codable, CaseIterable, Sendable {
+    case displayAwake
+    case preventIdleSleep
+    case slowRefresh
+}
+
+struct KeepAwakeSettingState: Equatable {
+    let isEnabled: Bool
+    let revision: UInt64
+}
+
 @MainActor
 @Observable
 final class KeepAwakeModel {
@@ -25,18 +36,35 @@ final class KeepAwakeModel {
 
     var keepsDisplayAwake: Bool {
         get { displaySession.isActive }
-        set { apply { try displaySession.setEnabled(newValue) } }
+        set { apply { try setEnabled(newValue, for: .displayAwake) } }
     }
 
     // This reflects Bina's system assertion. macOS and other apps can also affect idle sleep.
     var keepsSystemAwake: Bool {
         get { systemSession.isActive }
-        set { apply { try systemSession.setEnabled(newValue) } }
+        set { apply { try setEnabled(newValue, for: .preventIdleSleep) } }
     }
 
     var slowsRefreshRate: Bool {
         get { refreshRateSession.isActive }
-        set { apply { try refreshRateSession.setEnabled(newValue) } }
+        set { apply { try setEnabled(newValue, for: .slowRefresh) } }
+    }
+
+    func state(of setting: KeepAwakeSetting) -> KeepAwakeSettingState {
+        switch setting {
+        case .displayAwake: KeepAwakeSettingState(isEnabled: keepsDisplayAwake, revision: displaySession.revision)
+        case .preventIdleSleep: KeepAwakeSettingState(isEnabled: keepsSystemAwake, revision: systemSession.revision)
+        case .slowRefresh: KeepAwakeSettingState(isEnabled: slowsRefreshRate, revision: refreshRateSession.revision)
+        }
+    }
+
+    /// Applies a setting and lets the caller present any system operation failure.
+    func setEnabled(_ enabled: Bool, for setting: KeepAwakeSetting) throws {
+        switch setting {
+        case .displayAwake: try displaySession.setEnabled(enabled)
+        case .preventIdleSleep: try systemSession.setEnabled(enabled)
+        case .slowRefresh: try refreshRateSession.setEnabled(enabled)
+        }
     }
 
     func shutdown() {

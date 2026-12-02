@@ -187,6 +187,32 @@ struct KeepAwakeModelTests {
         }
     }
 
+    @Test func automatedDisplaySettingsNotifyTheSharedSessionAndPropagateFailures() throws {
+        let assertion = RetriableAssertion()
+        var changes = 0
+        let session = KeepAwakeSession(assertion: assertion) { changes += 1 }
+        let model = KeepAwakeModel(
+            displaySession: session,
+            systemSession: KeepAwakeSession(assertion: RetriableAssertion())
+        )
+
+        try model.setEnabled(true, for: .displayAwake)
+        #expect(model.keepsDisplayAwake)
+        #expect(session.isActive)
+        #expect(changes == 1)
+
+        assertion.failRelease = true
+        #expect(throws: RetriableAssertion.Failure.release) { try model.setEnabled(false, for: .displayAwake) }
+        #expect(model.keepsDisplayAwake)
+        #expect(changes == 1)
+        #expect(model.errorMessage == nil)
+
+        assertion.failRelease = false
+        try model.setEnabled(false, for: .displayAwake)
+        #expect(!session.isActive)
+        #expect(changes == 2)
+    }
+
     @Test func slowRefreshOnlyUses60HzAtTheCurrentDisplayFormat() {
         let display = TestRefreshRateDisplay()
         let scaledFormat = DisplayModeFormat(

@@ -4,9 +4,11 @@ struct MainWindowContent: View {
     private enum Tool {
         case keepAwake
         case appManagement
+        case automation
     }
 
     let keepAwake: KeepAwakeModel
+    let automation: AutomationModel
     @State private var selection: Tool? = .keepAwake
     @State private var didRequestAppManagementDiskAccess = false
     @State private var appManagement = AppManagementModel()
@@ -21,6 +23,9 @@ struct MainWindowContent: View {
                     NavigationLink(value: Tool.appManagement) {
                         Label("应用管理", systemImage: "square.grid.2x2")
                     }
+                    NavigationLink(value: Tool.automation) {
+                        Label("自动任务", systemImage: "clock.badge.checkmark")
+                    }
                 }
             }
             .listStyle(.sidebar)
@@ -31,6 +36,8 @@ struct MainWindowContent: View {
                 KeepAwakeView(model: keepAwake)
             case .appManagement:
                 AppManagementView(model: appManagement, didRequestDiskAccess: $didRequestAppManagementDiskAccess)
+            case .automation:
+                AutomationView(model: automation)
             }
         }
         .frame(minWidth: 480, minHeight: 320)

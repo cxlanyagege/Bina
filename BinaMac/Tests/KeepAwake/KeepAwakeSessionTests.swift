@@ -29,6 +29,7 @@ struct KeepAwakeSessionTests {
         let assertion = FakeAssertion()
         let session = KeepAwakeSession(assertion: assertion)
         #expect(!session.isActive)
+        #expect(session.revision == 0)
         #expect(assertion.acquisitionCount == 0)
     }
 
@@ -41,6 +42,7 @@ struct KeepAwakeSessionTests {
         #expect(session.isActive)
         #expect(assertion.acquisitionCount == 1)
         #expect(changes == 1)
+        #expect(session.revision == 1)
     }
 
     @Test func disablingRestoresSystemBehaviorAndAllowsRestart() throws {
@@ -53,6 +55,7 @@ struct KeepAwakeSessionTests {
         #expect(!session.isActive)
         #expect(assertion.releaseCount == 1)
         #expect(changes == 2)
+        #expect(session.revision == 2)
 
         try session.setEnabled(true)
         #expect(session.isActive)
@@ -82,6 +85,7 @@ struct KeepAwakeSessionTests {
         }
         #expect(session.isActive)
         #expect(changes == 1)
+        #expect(session.revision == 1)
 
         assertion.failRelease = false
         try session.setEnabled(false)

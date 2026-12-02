@@ -1,6 +1,6 @@
 # Bina for macOS
 
-Bina for macOS is a native toolbox with tools for managing idle sleep and browsing installed applications. The interface and built-in help use Simplified Chinese.
+Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, and running automation rules. The interface and built-in help use Simplified Chinese.
 
 ## Run locally
 
@@ -56,6 +56,20 @@ In App Details, click the trash icon to review the application and its related f
 Click a row to highlight it and double-click to reveal the item in Finder. The row context menu can also reveal the item or copy its path. All related items eligible to move start checked. Clear the checkbox for any item you want to keep. The footer shows the number of listed items, the number selected, and the combined size of the selection, including the application. If some selected sizes are unavailable, Bina shows a lower bound when calculable. Shared containers, background services, plug-ins, installer receipts, and files associated with other installed copies are listed for separate review. When Bina finds a dedicated uninstaller, it offers to reveal it in Finder.
 
 Choose Move to Trash to move the reviewed application and the selected related items. Bina validates each item again and moves the application before processing the related items. The result lists each move and any failures. macOS may require App Management permission to move an application. See [Privacy & Security settings on Mac](https://support.apple.com/en-bw/guide/mac-help/mchl211c911f/mac).
+
+## Automation
+
+Select Automation (`自动任务`) in the tools sidebar and click the toolbar plus button. Use Add Condition to insert a time window, power condition, or running app condition. Select the weekdays for a time window and choose All Day or enter its start and end times. Overnight windows belong to the weekday on which they start. Bina uses the Mac's local time. During daylight saving transitions, a skipped boundary advances to the next valid time and a repeated boundary uses its first occurrence.
+
+Select an app in the file picker for a running app condition. Bina matches its bundle identifier while any instance is running, including when the app is in the background or its windows are closed. [Apple's running applications API](https://developer.apple.com/documentation/appkit/nsworkspace/runningapplications)
+
+Use Add Action to insert Bina switches or existing macOS shortcuts. Bina runs actions from top to bottom and continues after an individual failure. New rules start enabled and run when all their conditions become true. Launching Bina, enabling a rule, or changing its behavior establishes the current state as the starting point.
+
+After a rule triggers automatically, its exit actions run when any condition becomes false. Choose Restore Bina Switches to release temporary changes to the switches that rule set, or choose Custom to configure a sequence of exit actions. Later manual changes take precedence over restoration. If temporary rules overlap, the most recently applied active change takes precedence. Editing a rule's behavior, disabling it, or removing it also releases its temporary settings. A pending exit waits for the current action sequence to finish.
+
+Close the window to leave rules active in the Bina process. On wake or after a clock or time zone change, Bina checks the current conditions. Quitting Bina stops scheduling. The play button runs the entry actions once, including for a disabled rule. Each row shows the latest run and any failed actions. Rules and results are kept in `~/Library/Application Support/cxlanyagege.Bina.Mac/AutomationRules.json`. Bina loads existing rule formats and upgrades the file on the next successful save.
+
+Shortcuts are selected by identity. Set up any permissions and input handling in the Shortcuts app. Bina waits up to 60 seconds for the command to report its result. [Run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
 
 ## Development
 

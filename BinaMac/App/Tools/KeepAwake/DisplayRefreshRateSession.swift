@@ -32,6 +32,7 @@ protocol RefreshRateDisplay {
 final class DisplayRefreshRateSession {
     private let mainDisplay: @MainActor () -> (any RefreshRateDisplay)?
     private var restore: (@MainActor () throws -> Void)?
+    private(set) var revision: UInt64 = 0
 
     init(mainDisplay: @escaping @MainActor () -> (any RefreshRateDisplay)? = CoreGraphicsRefreshRateDisplay.main) {
         self.mainDisplay = mainDisplay
@@ -49,6 +50,7 @@ final class DisplayRefreshRateSession {
             try restore?()
             restore = nil
         }
+        revision &+= 1
     }
 
     private func limitRefreshRate(on display: some RefreshRateDisplay) throws -> @MainActor () throws -> Void {

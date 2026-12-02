@@ -5,6 +5,8 @@ import Observation
 @Observable
 public final class KeepAwakeSession {
     public private(set) var isActive = false
+    /// Identifies the most recent successful change, including changes made through Control Center.
+    public private(set) var revision: UInt64 = 0
 
     private let assertion: any IdleSleepPreventing
     private let didChange: () -> Void
@@ -25,6 +27,7 @@ public final class KeepAwakeSession {
         }
 
         isActive = enabled
+        revision &+= 1
         didChange()
     }
 }
