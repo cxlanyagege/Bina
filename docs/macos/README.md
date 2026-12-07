@@ -1,6 +1,6 @@
 # Bina for macOS
 
-Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, running automation rules, and applying one-click fixes. The interface and built-in help use Simplified Chinese.
+Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, running automation rules, monitoring performance, and applying one-click fixes. The interface and built-in help use Simplified Chinese.
 
 ## Run locally
 
@@ -70,6 +70,15 @@ After a rule triggers automatically, its exit actions run when any condition bec
 Close the window to leave rules active in the Bina process. On wake or after a clock or time zone change, Bina checks the current conditions. Quitting Bina stops scheduling. The play button runs the entry actions once, including for a disabled rule. Each row uses icons to show which conditions must all match, the order of entry actions, and any configured exit actions. It also shows the latest run and any failed actions. Rules and results are kept in `~/Library/Application Support/cxlanyagege.Bina.Mac/AutomationRules.json`. Bina loads existing rule formats and upgrades the file on the next successful save.
 
 Shortcuts are selected by identity. Set up any permissions and input handling in the Shortcuts app. Bina waits up to 60 seconds for the command to report its result. [Run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+
+## Performance Monitor
+
+Select Performance Monitor (`性能监测`) to see CPU, GPU, memory, disk, network, and the five processes using the most CPU in a three-column grid. The charts show utilization over the last 60 seconds on a 0–100% scale. Bina samples about once a second while this tool is open. A gap indicates that a reading was unavailable.
+
+- CPU shows overall utilization across logical cores. The process list uses 100% for one fully occupied logical core.
+- GPU shows the highest utilization reported by the available graphics drivers. Memory shows the physical RAM used by anonymous, wired, and compressed pages, excluding purgeable pages. [Activity Monitor memory metrics](https://support.apple.com/guide/activity-monitor/-actmntr1004/mac)
+- Disk estimates the busiest block device's utilization from the driver's cumulative read and write times. Concurrent I/O can make these times overlap, so the estimate is capped at 100%. [IOBlockStorageDriver](https://developer.apple.com/documentation/kernel/ioblockstoragedriver)
+- Network compares the higher of the receive and transmit rates with the primary link's current rate. A physical link is used when the primary interface lacks a rate, such as some VPN interfaces. [Core WLAN transmit rate](https://developer.apple.com/documentation/corewlan/cwinterface/transmitrate%28%29)
 
 ## Troubleshooting
 

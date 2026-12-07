@@ -15,6 +15,7 @@ The prototype requires visionOS 27.2 or later. Open `Bina.xcodeproj` in Xcode an
 - Keep the display on, prevent idle system sleep, or switch the main display to a compatible 60 Hz mode.
 - Check for app updates and review related files before moving an app to the Trash.
 - Run Shortcuts or change Bina settings based on time, power source, or which apps are running.
+- Monitor system utilization and see the five processes using the most CPU.
 - Clear the shared app subfolders created by Parallels Desktop.
 
 The app requires macOS 26 or later. Build with `bash scripts/build-macos.sh release`. [Xcode setup and signing](docs/macos/README.md#run-locally)

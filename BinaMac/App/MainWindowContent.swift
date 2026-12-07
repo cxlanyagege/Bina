@@ -5,6 +5,7 @@ struct MainWindowContent: View {
         case keepAwake
         case appManagement
         case automation
+        case performance
         case troubleshooting
     }
 
@@ -28,6 +29,9 @@ struct MainWindowContent: View {
                     NavigationLink(value: Tool.automation) {
                         Label("自动任务", systemImage: "clock.badge.checkmark")
                     }
+                    NavigationLink(value: Tool.performance) {
+                        Label("性能监测", systemImage: "waveform.path.ecg")
+                    }
                     NavigationLink(value: Tool.troubleshooting) {
                         Label("疑难杂症", systemImage: "wrench.and.screwdriver")
                     }
@@ -43,6 +47,8 @@ struct MainWindowContent: View {
                 AppManagementView(model: appManagement, didRequestDiskAccess: $didRequestAppManagementDiskAccess)
             case .automation:
                 AutomationView(model: automation)
+            case .performance:
+                PerformanceMonitorView()
             case .troubleshooting:
                 TroubleshootingView(model: troubleshooting)
             }
