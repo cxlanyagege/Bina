@@ -117,13 +117,15 @@ struct AutomationRuleEditor: View {
                     }
 
                     Menu("添加条件", systemImage: "plus") {
-                        Button("时间段") {
+                        Button("时间段", systemImage: AutomationSymbol.timeWindow) {
                             let schedule = AutomationSchedule(
                                 weekdays: Set(AutomationWeekday.allCases), hours: AutomationTimeFields.defaultHours)
                             addModule(.timeWindow(schedule), to: $conditions)
                         }
-                        Button("供电状态") { addModule(.powerSource(.external), to: $conditions) }
-                        Button("应用正在运行…") { chooseApplication() }
+                        Button("供电状态", systemImage: AutomationSymbol.powerSource) {
+                            addModule(.powerSource(.external), to: $conditions)
+                        }
+                        Button("应用正在运行…", systemImage: AutomationSymbol.application) { chooseApplication() }
                     }
                 }
 
@@ -134,7 +136,7 @@ struct AutomationRuleEditor: View {
                 Section("退出动作") {
                     Picker("退出动作", selection: $exitMode) {
                         Text("无").tag(ExitMode.none)
-                        Text("还原 Bina 开关").tag(ExitMode.restoreSettings)
+                        Label("还原 Bina 开关", systemImage: AutomationSymbol.restoreSettings).tag(ExitMode.restoreSettings)
                         Text("自定义").tag(ExitMode.custom)
                     }
                     .labelsHidden()
@@ -180,20 +182,29 @@ struct AutomationRuleEditor: View {
         let value = condition.wrappedValue
         let summary = value.isValid ? value.summary : "请完成设置"
         if let schedule = Binding(condition.schedule) {
-            ModuleFields(title: "时间段", summary: summary, isExpanded: expansion(for: id), remove: remove) {
+            ModuleFields(
+                title: "时间段", summary: summary, systemImage: value.systemImage,
+                isExpanded: expansion(for: id), remove: remove
+            ) {
                 AutomationTimeFields(schedule: schedule)
             }
         } else if let source = Binding(condition.selectedPowerSource) {
-            ModuleFields(title: "供电状态", summary: summary, isExpanded: expansion(for: id), remove: remove) {
+            ModuleFields(
+                title: "供电状态", summary: summary, systemImage: value.systemImage,
+                isExpanded: expansion(for: id), remove: remove
+            ) {
                 Picker("供电状态", selection: source) {
                     ForEach(AutomationPowerSource.allCases, id: \.self) { source in
-                        Text(source.title).tag(source)
+                        Label(source.title, systemImage: source.systemImage).tag(source)
                     }
                 }
                 .labelsHidden()
             }
         } else if case .applicationRunning(let application) = value {
-            ModuleFields(title: "应用正在运行", summary: application.name, isExpanded: expansion(for: id), remove: remove) {
+            ModuleFields(
+                title: "应用正在运行", summary: application.name, systemImage: value.systemImage,
+                isExpanded: expansion(for: id), remove: remove
+            ) {
                 Button("\(application.name)…") { chooseApplication(replacing: id) }
                     .help("更换应用")
             }
@@ -210,8 +221,8 @@ struct AutomationRuleEditor: View {
         }
         HStack {
             Menu(addTitle, systemImage: "plus") {
-                Button("Bina 开关") { addModule(.setting(.init()), to: modules) }
-                Button("快捷指令") { addModule(.shortcut(nil), to: modules) }
+                Button("Bina 开关", systemImage: AutomationSymbol.keepAwake) { addModule(.setting(.init()), to: modules) }
+                Button("快捷指令", systemImage: AutomationSymbol.shortcut) { addModule(.shortcut(nil), to: modules) }
             }
             Spacer()
             if showShortcutControls { shortcutListControls }
@@ -228,11 +239,14 @@ struct AutomationRuleEditor: View {
                 configured?.summary ?? "请选择"
             }
         if let settings = Binding(action.keepAwake) {
-            ModuleFields(title: "Bina 开关", summary: summary, isExpanded: expansion(for: id), remove: remove) {
+            ModuleFields(
+                title: "Bina 开关", summary: summary, systemImage: settings.wrappedValue.setting.systemImage,
+                isExpanded: expansion(for: id), remove: remove
+            ) {
                 HStack(spacing: 12) {
                     Picker("开关", selection: settings.setting) {
                         ForEach(KeepAwakeSetting.allCases, id: \.self) { setting in
-                            Text(setting.title).tag(setting)
+                            Label(setting.title, systemImage: setting.systemImage).tag(setting)
                         }
                     }
                     .labelsHidden()
@@ -246,7 +260,10 @@ struct AutomationRuleEditor: View {
                 }
             }
         } else {
-            ModuleFields(title: "快捷指令", summary: summary, isExpanded: expansion(for: id), remove: remove) {
+            ModuleFields(
+                title: "快捷指令", summary: summary, systemImage: AutomationSymbol.shortcut,
+                isExpanded: expansion(for: id), remove: remove
+            ) {
                 shortcutFields(action)
             }
         }
@@ -407,6 +424,7 @@ struct AutomationRuleEditor: View {
 private struct ModuleFields<Fields: View>: View {
     let title: String
     let summary: String
+    let systemImage: String
     @Binding var isExpanded: Bool
     let remove: () -> Void
     @ViewBuilder var fields: Fields
@@ -417,7 +435,9 @@ private struct ModuleFields<Fields: View>: View {
                 fields.padding(.top, 8)
             } label: {
                 HStack(spacing: 10) {
-                    Text(title).font(.subheadline.weight(.semibold))
+                    Label(title, systemImage: systemImage)
+                        .labelStyle(.titleAndIcon)
+                        .font(.subheadline.weight(.semibold))
                     if !isExpanded {
                         Text(summary).foregroundStyle(.secondary).lineLimit(1)
                     }

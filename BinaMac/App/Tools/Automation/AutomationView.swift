@@ -81,50 +81,51 @@ struct AutomationView: View {
 
     private func ruleRow(_ entry: AutomationEntry) -> some View {
         let rule = entry.rule
-        let conditions = rule.conditions.map(\.summary).joined(separator: " 且 ")
-        let actions = rule.actions.map(\.summary).joined(separator: " → ")
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
                 Text(rule.name).font(.headline)
-                Text(conditions).foregroundStyle(.secondary)
-                Text(actions)
-                runStatus(entry)
+                Spacer(minLength: 0)
+                ruleControls(rule)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Toggle(
-                    "启用\(rule.name)",
-                    isOn: Binding(
-                        get: { rule.isEnabled },
-                        set: { enabled in edit { try model.setEnabled(enabled, for: rule.id) } }
-                    )
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-
-                Button {
-                    model.runNow(rule.id)
-                } label: {
-                    Image(systemName: "play.fill")
-                }
-                .disabled(model.isRunning(rule.id))
-                .accessibilityLabel("立即运行\(rule.name)")
-                .help("立即运行")
-
-                Menu {
-                    Button("编辑规则…") { editor = EditorRequest(rule: rule) }
-                    Button("删除规则…", role: .destructive) { pendingDeletion = rule }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }
-                .menuIndicator(.hidden)
-                .accessibilityLabel("管理\(rule.name)")
-                .help("编辑或删除规则")
-            }
-            .controlSize(.small)
-            .buttonStyle(.borderless)
+            AutomationRuleFlow(rule: rule)
+            runStatus(entry)
         }
         .padding(.vertical, 6)
+    }
+
+    private func ruleControls(_ rule: AutomationRule) -> some View {
+        HStack(spacing: 8) {
+            Toggle(
+                "启用\(rule.name)",
+                isOn: Binding(
+                    get: { rule.isEnabled },
+                    set: { enabled in edit { try model.setEnabled(enabled, for: rule.id) } }
+                )
+            )
+            .labelsHidden()
+            .toggleStyle(.switch)
+
+            Button {
+                model.runNow(rule.id)
+            } label: {
+                Image(systemName: "play.fill")
+            }
+            .disabled(model.isRunning(rule.id))
+            .accessibilityLabel("立即运行\(rule.name)")
+            .help("立即运行")
+
+            Menu {
+                Button("编辑规则…") { editor = EditorRequest(rule: rule) }
+                Button("删除规则…", role: .destructive) { pendingDeletion = rule }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuIndicator(.hidden)
+            .accessibilityLabel("管理\(rule.name)")
+            .help("编辑或删除规则")
+        }
+        .controlSize(.small)
+        .buttonStyle(.borderless)
     }
 
     @ViewBuilder
