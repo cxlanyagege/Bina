@@ -30,11 +30,11 @@ struct ApplicationUninstallTests {
         let scan = try await fixture.scan()
         let items = Dictionary(uniqueKeysWithValues: scan.candidates.map { ($0.file.url.path, $0) })
         #expect(Set(items.keys) == Set([cache, preferences, hostPreferences, support, group, service].map(\.path)))
-        #expect(items[cache.path]?.disposition == .optional)
+        #expect(items[cache.path]?.disposition == .selectedByDefault)
         #expect(items[cache.path]?.size == 4)
-        #expect(items[preferences.path]?.disposition == .optional)
+        #expect(items[preferences.path]?.disposition == .selectedByDefault)
         #expect(items[support.path]?.evidence == .applicationName)
-        #expect(items[group.path]?.disposition == .reviewOnly)
+        #expect(items[group.path]?.disposition == .unselectedByDefault)
         #expect(items[group.path]?.size == nil)
         #expect(items[service.path]?.evidence == .launchProgram)
         #expect(items[service.path]?.disposition == .reviewOnly)
@@ -58,7 +58,7 @@ struct ApplicationUninstallTests {
         #expect(!restricted)
     }
 
-    @Test @MainActor func selectsAllRemovableItemsInitiallyAndKeepsManualChangesOnRescan() async throws {
+    @Test @MainActor func selectsStandardItemsInitiallyAndKeepsManualChangesOnRescan() async throws {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
         let exact = try fixture.write("Library/Caches/com.example.Demo")
@@ -75,8 +75,8 @@ struct ApplicationUninstallTests {
         let variantItem = try #require(items[variant.path])
         #expect(exactItem.evidence == .bundleIdentifier)
         #expect(variantItem.evidence == .bundleIdentifierVariant)
-        #expect(exactItem.disposition == .optional)
-        #expect(variantItem.disposition == .optional)
+        #expect(exactItem.disposition == .selectedByDefault)
+        #expect(variantItem.disposition == .selectedByDefault)
         #expect(items[receipt.path]?.disposition == .reviewOnly)
         #expect(review.selection == [exactItem.id, variantItem.id])
         #expect(review.itemCount == 4)
@@ -91,6 +91,43 @@ struct ApplicationUninstallTests {
         #expect(review.selectedItemCount == 2)
         #expect(review.selectedSize.knownBytes == applicationSize + 4)
         #expect(review.selectedSize.isComplete)
+    }
+
+    @Test @MainActor func movesOnlyManuallySelectedSharedContainersAlongsideStandardItems() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let cache = try fixture.write("Library/Caches/com.example.Demo")
+        let group = try fixture.write("Library/Group Containers/com.example.Demo/data").deletingLastPathComponent()
+        let otherGroup = try fixture.write("Library/Group Containers/ABCDEFG123.com.example.Demo/data")
+            .deletingLastPathComponent()
+        let review = ApplicationUninstallReview(
+            application: fixture.application, catalogHasOtherCopies: false, scanDirectories: [fixture.library])
+
+        await review.rescan()
+        let scan = try #require(review.scan)
+        let items = Dictionary(uniqueKeysWithValues: scan.candidates.map { ($0.file.url.path, $0) })
+        let cacheItem = try #require(items[cache.path])
+        let groupItem = try #require(items[group.path])
+        #expect(items[otherGroup.path]?.disposition == .unselectedByDefault)
+        #expect(groupItem.disposition.isSelectable)
+        #expect(review.selection == [cacheItem.id])
+        #expect(review.selectedItemCount == 2)
+        #expect(review.selectedSize.isComplete)
+
+        review.selection.insert(groupItem.id)
+        await review.rescan()
+        #expect(review.selection == [cacheItem.id, groupItem.id])
+        #expect(review.selectedItemCount == 3)
+        #expect(!review.selectedSize.isComplete)
+
+        let calls = Mutex<[URL]>([])
+        await review.moveSelection { url in
+            calls.withLock { $0.append(url) }
+            return url
+        }
+        let moved = calls.withLock { $0.map(\.path) }
+        #expect(moved == [fixture.application.url.path, cache.path, group.path])
+        #expect(review.outcomes?.map(\.succeeded) == [true, true, true])
     }
 
     @Test @MainActor func countsNestedFilesOnceAndReportsAnUnmeasuredSelection() async throws {
@@ -133,10 +170,11 @@ struct ApplicationUninstallTests {
         let fixture = try Fixture()
         defer { fixture.cleanUp() }
         _ = try fixture.write("Library/Caches/com.example.Demo")
+        _ = try fixture.write("Library/Group Containers/com.example.Demo/data")
 
         let scan = try await fixture.scan(otherCopy: true)
-        #expect(scan.candidates.count == 1)
-        #expect(scan.candidates.first?.disposition == .reviewOnly)
+        #expect(scan.candidates.count == 2)
+        #expect(scan.candidates.allSatisfy { $0.disposition == .reviewOnly })
     }
 
     @Test @MainActor func findsPreviouslyMissedFilesInBothLibraryScopes() async throws {
@@ -178,13 +216,13 @@ struct ApplicationUninstallTests {
                         rootItem, shared,
                     ].map(\.path)))
         #expect(items[updater.path]?.evidence == .bundleIdentifierVariant)
-        #expect(items[updater.path]?.disposition == .optional)
+        #expect(items[updater.path]?.disposition == .selectedByDefault)
         #expect(items[diagnostic.path]?.evidence == .diagnosticName)
-        #expect(items[diagnostic.path]?.disposition == .optional)
+        #expect(items[diagnostic.path]?.disposition == .selectedByDefault)
         #expect(items[alternateName.path]?.evidence == .applicationName)
         #expect(items[history.path]?.kind == .preference)
         #expect(items[receipt.path]?.disposition == .reviewOnly)
-        #expect(items[shared.path]?.disposition == .reviewOnly)
+        #expect(items[shared.path]?.disposition == .unselectedByDefault)
     }
 
     @Test func usesEmbeddedComponentIdentifiersAndLaunchArguments() async throws {
@@ -206,9 +244,43 @@ struct ApplicationUninstallTests {
         let items = Dictionary(uniqueKeysWithValues: scan.candidates.map { ($0.file.url.path, $0) })
         #expect(Set(items.keys) == Set([cache.path, job.path]))
         #expect(items[cache.path]?.evidence == .componentBundleIdentifier)
-        #expect(items[cache.path]?.disposition == .optional)
+        #expect(items[cache.path]?.disposition == .selectedByDefault)
         #expect(items[job.path]?.evidence == .launchProgram)
         #expect(items[job.path]?.disposition == .reviewOnly)
+    }
+
+    @Test func findsQualifiedNamesAndShortenedProductIdentifiers() async throws {
+        let fixture = try Fixture(name: "Parallels Desktop", bundleIdentifier: "com.parallels.desktop.console")
+        defer { fixture.cleanUp() }
+        let qualified = try fixture.write("Library/Preferences/com.parallels.Parallels Desktop.plist")
+        let events = try fixture.write("Library/Preferences/com.parallels.Parallels Desktop Events.plist")
+        let statistics = try fixture.write("Library/Preferences/com.parallels.Parallels-Desktop Statistics.plist")
+        let shortened = try fixture.write("Library/Preferences/com.parallels.desktop.plist")
+        let hostPreference = try fixture.write(
+            "Library/Preferences/ByHost/com.parallels.desktop.004602DD-EA77-467C-8351-AC390EA705C1.plist")
+
+        _ = try fixture.write("Library/Preferences/com.other.Parallels Desktop.plist")
+        _ = try fixture.write("Library/Preferences/com.parallels.Parallels Desktopper.plist")
+        _ = try fixture.write("Library/Preferences/com.parallels.desktop.appstore.plist")
+        _ = try fixture.write("Library/Preferences/com.parallels.webinstaller.plist")
+        _ = try fixture.write("Library/Group Containers/OTHERTEAM1.com.parallels.desktop.appstore/file")
+
+        let scan = try await fixture.scan()
+        let items = Dictionary(uniqueKeysWithValues: scan.candidates.map { ($0.file.url.path, $0) })
+        #expect(Set(items.keys) == Set([qualified, events, statistics, shortened, hostPreference].map(\.path)))
+        #expect(items[events.path]?.evidence == .applicationName)
+        #expect(items[shortened.path]?.evidence == .bundleIdentifierVariant)
+        #expect(scan.candidates.allSatisfy { $0.disposition == .selectedByDefault })
+    }
+
+    @Test func keepsAnIdentifierPrefixThatDoesNotNameTheProductOutOfTheReview() async throws {
+        let fixture = try Fixture(name: "Demo", bundleIdentifier: "com.example.tools.demo")
+        defer { fixture.cleanUp() }
+        let ownPreferences = try fixture.write("Library/Preferences/com.example.tools.demo.plist")
+        _ = try fixture.write("Library/Preferences/com.example.tools.plist")
+
+        let scan = try await fixture.scan()
+        #expect(scan.candidates.map(\.file.url.path) == [ownPreferences.path])
     }
 
     @Test func skipsLinksInTheMiddleOfKnownSearchPaths() async throws {
@@ -266,7 +338,7 @@ struct ApplicationUninstallTests {
             application: fixture.application, directories: [exact.deletingLastPathComponent()],
             hasOtherCopies: false)
         let items = Dictionary(uniqueKeysWithValues: result.candidates.map { ($0.file.url.path, $0.disposition) })
-        #expect(items[exact.path] == .optional)
+        #expect(items[exact.path] == .selectedByDefault)
         #expect(items[byName.path] == .reviewOnly)
     }
 
@@ -357,18 +429,20 @@ struct ApplicationUninstallTests {
         let application: InstalledApplication
         var library: URL { root.appending(path: "Library", directoryHint: .isDirectory) }
 
-        init(info overrides: [String: String] = [:]) throws {
+        init(
+            name: String = "Demo", bundleIdentifier: String = "com.example.Demo", info overrides: [String: String] = [:]
+        ) throws {
             root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
                 .appending(path: UUID().uuidString, directoryHint: .isDirectory)
             application = InstalledApplication(
-                url: root.appending(path: "Demo.app", directoryHint: .isDirectory),
-                name: "Demo", version: ApplicationVersion(shortVersion: "1.0", buildVersion: nil),
-                bundleIdentifier: "com.example.Demo")
+                url: root.appending(path: "\(name).app", directoryHint: .isDirectory),
+                name: name, version: ApplicationVersion(shortVersion: "1.0", buildVersion: nil),
+                bundleIdentifier: bundleIdentifier)
             let info = [
-                "CFBundlePackageType": "APPL", "CFBundleIdentifier": "com.example.Demo", "CFBundleName": "Demo",
+                "CFBundlePackageType": "APPL", "CFBundleIdentifier": bundleIdentifier, "CFBundleName": name,
             ].merging(overrides) { _, value in value }
             _ = try write(
-                "Demo.app/Contents/Info.plist",
+                "\(application.url.lastPathComponent)/Contents/Info.plist",
                 data: PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0))
             try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
         }

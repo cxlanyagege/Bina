@@ -11,7 +11,9 @@ struct UninstallCandidate: Identifiable, Sendable {
     }
 
     enum Disposition: Sendable {
-        case optional, reviewOnly
+        case selectedByDefault, unselectedByDefault, reviewOnly
+
+        var isSelectable: Bool { self != .reviewOnly }
     }
 
     let file: UninstallFile
@@ -159,7 +161,7 @@ struct ApplicationResidueScanner {
         }
         // Selection of a subfolder preserves the policy of its shared or system-managed ancestor.
         return standardLocations.first {
-            $0.path == components[index + 1] && isReviewOnly($0.kind)
+            $0.path == components[index + 1] && ($0.kind == .sharedContainer || isReviewOnly($0.kind))
         } ?? custom
     }
 
@@ -216,7 +218,11 @@ struct ApplicationResidueScanner {
         let filename = url.lastPathComponent.lowercased()
         let name = filename.hasPrefix(".") ? String(filename.dropFirst()) : filename
         let parent = url.deletingLastPathComponent().lastPathComponent
-        if kind == .sharedContainer && identity.groupIDs.contains(name) { return .applicationGroup }
+        if kind == .sharedContainer || (kind == .support && parent == "Application Scripts"),
+            identity.matchesApplicationGroup(name)
+        {
+            return .applicationGroup
+        }
         if let match = identity.exactIdentifierEvidence(
             for: name, isHostPreference: kind == .preference && parent == "ByHost")
         {
@@ -249,22 +255,24 @@ struct ApplicationResidueScanner {
         if !isDirectory, kind == .log, identity.matchesDiagnosticName(of: url) {
             return .diagnosticName
         }
-        return identity.matchesName(of: url, isDirectory: isDirectory) ? .applicationName : nil
+        return identity.matchesQualifiedName(name) || identity.matchesName(of: url, isDirectory: isDirectory)
+            ? .applicationName : nil
     }
 
     private func disposition(
         for kind: UninstallCandidate.Kind, evidence: UninstallCandidate.Evidence
     ) -> UninstallCandidate.Disposition {
         guard !hasOtherCopies, !Self.isReviewOnly(kind) else { return .reviewOnly }
-        guard kind == .other else { return .optional }
+        if kind == .sharedContainer || evidence == .applicationGroup { return .unselectedByDefault }
+        guard kind == .other else { return .selectedByDefault }
         switch evidence {
-        case .bundleIdentifier, .componentBundleIdentifier, .bundleIdentifierVariant: return .optional
+        case .bundleIdentifier, .componentBundleIdentifier, .bundleIdentifierVariant: return .selectedByDefault
         default: return .reviewOnly
         }
     }
 
     private static func isReviewOnly(_ kind: UninstallCandidate.Kind) -> Bool {
-        kind == .sharedContainer || kind == .service || kind == .plugIn || kind == .receipt
+        kind == .service || kind == .plugIn || kind == .receipt
     }
 
     private static func findUninstaller(for application: URL) -> URL? {

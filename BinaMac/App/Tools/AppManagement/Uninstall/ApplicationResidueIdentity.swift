@@ -22,9 +22,12 @@ struct ApplicationResidueIdentity {
         #"[-_](?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[-_t].*)?$"#
 
     let bundleID: String?
-    let groupIDs: Set<String>
     let unreadableLocations: [URL]
     private let componentIDs: Set<String>
+    private let groupIDs: Set<String>
+    private let signedGroupPrefixes: Set<String>
+    private let vendorPrefix: String?
+    private let shortenedIDs: Set<String>
     private let names: Set<String>
     private let diagnosticNames: Set<String>
     private let identifierPatterns: [NSRegularExpression]
@@ -39,6 +42,15 @@ struct ApplicationResidueIdentity {
         ].compactMap { $0 }
         names = Set(displayNames.map(Self.normalizedName).filter { $0.count >= 2 })
 
+        let components = primaryID?.split(separator: ".", omittingEmptySubsequences: false) ?? []
+        if components.count >= 3, components.allSatisfy({ !$0.isEmpty }) {
+            vendorPrefix = components.prefix(2).joined(separator: ".") + "."
+            shortenedIDs = Self.shortenedIdentifiers(components, matching: names)
+        } else {
+            vendorPrefix = nil
+            shortenedIDs = []
+        }
+
         // Executable names help identify diagnostic reports. Common launcher names are shared by unrelated apps.
         let genericExecutables: Set<String> = [
             "app", "electron", "helper", "javaappstub", "launcher", "main", "updater",
@@ -51,7 +63,14 @@ struct ApplicationResidueIdentity {
         }
 
         var identifiers: Set<String> = []
-        var groups = Self.applicationGroups(at: application.url)
+        let signingInfo = Self.signingInformation(at: application.url)
+        var groups = Self.applicationGroups(in: signingInfo)
+        if let primaryID, let teamID = signingInfo[kSecCodeInfoTeamIdentifier as String] as? String {
+            let teamPrefix = teamID.lowercased() + "."
+            signedGroupPrefixes = Set(shortenedIDs.union([primaryID]).map { teamPrefix + $0 })
+        } else {
+            signedGroupPrefixes = []
+        }
         var unreadable: [URL] = []
         for path in Self.componentDirectories {
             do {
@@ -64,7 +83,7 @@ struct ApplicationResidueIdentity {
                         let identifier = component.bundleIdentifier?.lowercased(), identifier != primaryID
                     else { continue }
                     identifiers.insert(identifier)
-                    groups.formUnion(Self.applicationGroups(at: url))
+                    groups.formUnion(Self.applicationGroups(in: Self.signingInformation(at: url)))
                 }
             } catch {
                 if !InstalledApplicationCatalog.isMissingFile(error) {
@@ -84,15 +103,21 @@ struct ApplicationResidueIdentity {
 
     func exactIdentifierEvidence(for name: String, isHostPreference: Bool = false) -> UninstallCandidate.Evidence? {
         let stem = Self.artifactStem(name)
-        if let bundleID {
-            if name == bundleID || stem == bundleID { return .bundleIdentifier }
-            if isHostPreference, stem.hasPrefix(bundleID + "."),
-                UUID(uuidString: String(stem.dropFirst(bundleID.count + 1))) != nil
-            {
-                return .bundleIdentifier
-            }
+        let hostPreferenceID = isHostPreference ? Self.hostPreferenceIdentifier(stem) : nil
+        if let bundleID, name == bundleID || stem == bundleID || hostPreferenceID == bundleID {
+            return .bundleIdentifier
         }
-        return componentIDs.contains(name) || componentIDs.contains(stem) ? .componentBundleIdentifier : nil
+        if componentIDs.contains(name) || componentIDs.contains(stem) { return .componentBundleIdentifier }
+        if shortenedIDs.contains(name) || shortenedIDs.contains(stem)
+            || hostPreferenceID.map(shortenedIDs.contains) == true
+        {
+            return .bundleIdentifierVariant
+        }
+        return nil
+    }
+
+    func matchesApplicationGroup(_ name: String) -> Bool {
+        groupIDs.contains(name) || signedGroupPrefixes.contains { name == $0 || name.hasPrefix($0 + ".") }
     }
 
     func matchesIdentifierVariant(_ name: String) -> Bool {
@@ -106,6 +131,16 @@ struct ApplicationResidueIdentity {
             isDirectory
             ? Self.artifactStem(name.lowercased()) : url.deletingPathExtension().lastPathComponent
         return names.contains(Self.normalizedName(name)) || names.contains(Self.normalizedName(stem))
+    }
+
+    func matchesQualifiedName(_ name: String) -> Bool {
+        guard let vendorPrefix, name.hasPrefix(vendorPrefix) else { return false }
+        let productName = Self.artifactStem(String(name.dropFirst(vendorPrefix.count)))
+        return names.contains(Self.normalizedName(productName))
+            || productName.indices.contains { index in
+                " ._-".contains(productName[index])
+                    && names.contains(Self.normalizedName(String(productName[..<index])))
+            }
     }
 
     func matchesDiagnosticName(of url: URL) -> Bool {
@@ -132,15 +167,37 @@ struct ApplicationResidueIdentity {
         return String(name[..<dot])
     }
 
-    private static func applicationGroups(at url: URL) -> Set<String> {
+    private static func hostPreferenceIdentifier(_ stem: String) -> String? {
+        guard let dot = stem.lastIndex(of: "."), UUID(uuidString: String(stem[stem.index(after: dot)...])) != nil
+        else { return nil }
+        return String(stem[..<dot])
+    }
+
+    private static func shortenedIdentifiers(_ components: [Substring], matching names: Set<String>) -> Set<String> {
+        guard components.count > 3 else { return [] }
+        // Require the remaining identifier to name the product before dropping trailing components.
+        return Set(
+            (3..<components.count).compactMap { end in
+                let product = normalizedName(components[2..<end].joined(separator: "."))
+                let vendorAndProduct = normalizedName(components[1..<end].joined(separator: "."))
+                guard names.contains(product) || names.contains(vendorAndProduct) else { return nil }
+                return components[..<end].joined(separator: ".")
+            })
+    }
+
+    private static func signingInformation(at url: URL) -> [String: Any] {
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return [] }
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return [:] }
         var information: CFDictionary?
         guard
             SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information)
-                == errSecSuccess,
-            let entitlements = (information as? [String: Any])?[kSecCodeInfoEntitlementsDict as String]
-                as? [String: Any],
+                == errSecSuccess
+        else { return [:] }
+        return information as? [String: Any] ?? [:]
+    }
+
+    private static func applicationGroups(in signingInfo: [String: Any]) -> Set<String> {
+        guard let entitlements = signingInfo[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
             let groups = entitlements["com.apple.security.application-groups"] as? [String]
         else { return [] }
         return Set(groups.map { $0.lowercased() })

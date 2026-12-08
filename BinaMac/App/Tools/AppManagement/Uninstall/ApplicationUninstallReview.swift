@@ -48,11 +48,13 @@ final class ApplicationUninstallReview {
             let result = try await ApplicationResidueScanner.scan(
                 application: application, directories: scanDirectories, hasOtherCopies: otherCopies)
             try Task.checkCancellation()
-            let selectable = result.candidates.filter { $0.disposition == .optional }
             if let previous {
-                selection.formIntersection(selectable.filter { previous[$0.id] == $0.file }.map(\.id))
+                let stillSelectable = result.candidates.filter {
+                    $0.disposition.isSelectable && previous[$0.id] == $0.file
+                }
+                selection.formIntersection(stillSelectable.map(\.id))
             } else {
-                selection = Set(selectable.map(\.id))
+                selection = Set(result.candidates.filter { $0.disposition == .selectedByDefault }.map(\.id))
             }
             hasOtherCopies = otherCopies
             scan = result
@@ -65,7 +67,7 @@ final class ApplicationUninstallReview {
         }
     }
 
-    func moveSelection() async {
+    func moveSelection(trash: @Sendable (URL) throws -> URL? = ApplicationTrashPlan.moveToTrash) async {
         guard activity == nil, let scan, outcomes == nil else { return }
         errorMessage = nil
         guard !isRunning else {
@@ -82,7 +84,7 @@ final class ApplicationUninstallReview {
         defer { activity = nil }
         let plan = ApplicationTrashPlan(
             application: scan.application, relatedItems: selected, scanDirectories: scanDirectories)
-        outcomes = await plan.execute()
+        outcomes = await plan.execute(trash: trash)
     }
 
     func returnToReview() {
@@ -91,7 +93,7 @@ final class ApplicationUninstallReview {
     }
 
     private var selectedCandidates: [UninstallCandidate] {
-        scan?.candidates.filter { $0.disposition == .optional && selection.contains($0.id) } ?? []
+        scan?.candidates.filter { $0.disposition.isSelectable && selection.contains($0.id) } ?? []
     }
 
     private var isRunning: Bool {

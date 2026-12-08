@@ -109,7 +109,7 @@ struct ApplicationTrashPlan: Sendable {
 
     /// Moving a selected directory includes any selected descendants in its result and size.
     static func outermostItems(in candidates: [UninstallCandidate]) -> [UninstallCandidate] {
-        let items = candidates.filter { $0.disposition != .reviewOnly }
+        let items = candidates.filter { $0.disposition.isSelectable }
         let directories = items.filter(\.file.isDirectory)
         return items.filter { item in
             !directories.contains { item.file.isInside($0.file.url) }
@@ -156,7 +156,7 @@ struct ApplicationTrashPlan: Sendable {
         }
     }
 
-    private static func moveToTrash(_ url: URL) throws -> URL? {
+    static func moveToTrash(_ url: URL) throws -> URL? {
         var destination: NSURL?
         try FileManager.default.trashItem(at: url, resultingItemURL: &destination)
         return destination as URL?

@@ -107,7 +107,7 @@ struct AppUninstallSheet: View {
 
     private func candidateRow(_ candidate: UninstallCandidate) -> some View {
         itemRow(url: candidate.file.url, size: candidate.size) {
-            if candidate.disposition == .reviewOnly {
+            if !candidate.disposition.isSelectable {
                 Image(systemName: "info.circle")
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("需单独处理")
@@ -137,7 +137,7 @@ struct AppUninstallSheet: View {
                 Label(
                     outcome.originalURL.lastPathComponent,
                     systemImage: outcome.succeeded ? "checkmark.circle" : "exclamationmark.circle")
-                Text(verbatim: outcome.originalURL.path)
+                Text(verbatim: displayPath(for: outcome.originalURL))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -201,11 +201,12 @@ struct AppUninstallSheet: View {
                 .frame(width: 20)
             itemIcon(for: url, size: 24)
             VStack(alignment: .leading, spacing: 3) {
+                let path = displayPath(for: url)
                 Text(verbatim: url.lastPathComponent)
-                Text(verbatim: url.path)
+                Text(verbatim: path)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(url.path)
+                    .help(path)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -222,6 +223,10 @@ struct AppUninstallSheet: View {
         .padding(.vertical, 3)
         .contentShape(Rectangle())
         .tag(url)
+    }
+
+    private func displayPath(for url: URL) -> String {
+        (url.path as NSString).abbreviatingWithTildeInPath
     }
 
     private func itemIcon(for url: URL, size: CGFloat) -> some View {
