@@ -73,7 +73,9 @@ Shortcuts are selected by identity. Set up any permissions and input handling in
 
 ## Performance Monitor
 
-Select Performance Monitor (`性能监测`) to see CPU, GPU, memory, disk, network, and the five processes using the most CPU in a three-column grid. The charts show utilization over the last 60 seconds on a 0–100% scale. Bina samples about once a second while this tool is open. A gap indicates that a reading was unavailable.
+Select Performance Monitor (`性能监测`) to see CPU, GPU, memory, disk, network, and the five processes using the most CPU in a three-column grid. The charts show utilization over the last 60 seconds on a 0–100% scale. Bina samples about once a second while this tool or its Picture in Picture window is open. A gap indicates that a reading was unavailable.
+
+Click Enter Picture in Picture (`进入画中画`) in the upper-right toolbar to show the six cards in the system’s floating Picture in Picture window. It keeps updating when you switch tools or close the main window. Use the system window’s controls to close it or return to Performance Monitor. [AVKit Picture in Picture](https://developer.apple.com/documentation/avkit/avpictureinpicturecontroller)
 
 - CPU shows overall utilization across logical cores. The process list uses 100% for one fully occupied logical core.
 - GPU shows the highest utilization reported by the available graphics drivers. Memory shows the physical RAM used by anonymous, wired, and compressed pages, excluding purgeable pages. [Activity Monitor memory metrics](https://support.apple.com/guide/activity-monitor/-actmntr1004/mac)
@@ -92,6 +94,7 @@ Open `Bina.xcodeproj` and select the shared `BinaMac` scheme. `BinaMac/Build.xcc
 - `KeepAwakeCore` owns the session state and assertion contract. `KeepAwakePower` implements the contract and status queries with IOKit. Both build as static libraries.
 - The Mac app is signed with hardened runtime for local use outside the Mac App Store. It runs outside App Sandbox, and the embedded `BinaMacControls` WidgetKit extension uses App Sandbox.
 - `BinaMacTests` uses the Mac app as its host. `KeepAwakeTests` tests the libraries and live IOKit assertions.
+- Performance Monitor's Picture in Picture player loops the bundled silent 960 × 672 track at four frames per second. Its video composition supplies the current dashboard image for each frame.
 
 ```sh
 xcodebuild -project Bina.xcodeproj -scheme BinaMac -destination 'platform=macOS' test

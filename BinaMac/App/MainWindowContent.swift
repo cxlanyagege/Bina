@@ -11,6 +11,7 @@ struct MainWindowContent: View {
 
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
+    let performance: PerformanceMonitorModel
     let troubleshooting: TroubleshootingModel
     @State private var selection: Tool? = .keepAwake
     @State private var didRequestAppManagementDiskAccess = false
@@ -48,11 +49,15 @@ struct MainWindowContent: View {
             case .automation:
                 AutomationView(model: automation)
             case .performance:
-                PerformanceMonitorView()
+                let selection = $selection
+                PerformanceMonitorView(model: performance) { selection.wrappedValue = .performance }
             case .troubleshooting:
                 TroubleshootingView(model: troubleshooting)
             }
         }
         .frame(minWidth: 480, minHeight: 320)
+        .onAppear {
+            if performance.takeDashboardRestoration() { selection = .performance }
+        }
     }
 }

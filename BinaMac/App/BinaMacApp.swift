@@ -16,6 +16,7 @@ struct BinaMacApp: App {
             MainWindowContent(
                 keepAwake: delegate.keepAwake,
                 automation: delegate.automation,
+                performance: delegate.performance,
                 troubleshooting: delegate.troubleshooting
             )
         }
@@ -41,6 +42,7 @@ struct BinaMacApp: App {
 final class BinaMacAppDelegate: NSObject, NSApplicationDelegate {
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
+    let performance = PerformanceMonitorModel()
     let troubleshooting = TroubleshootingModel()
 
     override init() {

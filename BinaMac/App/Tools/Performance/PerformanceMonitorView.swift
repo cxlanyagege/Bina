@@ -1,25 +1,61 @@
+import AppKit
 import SwiftUI
 
 struct PerformanceMonitorView: View {
-    @State private var samples: [PerformanceSample] = []
+    let model: PerformanceMonitorModel
+    let selectDashboard: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.openWindow) private var openWindow
+    @State private var dashboardID = UUID()
 
     var body: some View {
-        PerformanceDashboard(samples: samples)
+        let pictureInPicture = model.pictureInPicture
+        let buttonTitle = pictureInPicture.isActive ? "退出画中画" : "进入画中画"
+
+        PerformanceDashboard(samples: model.samples)
             .navigationTitle("性能监测")
-            .task { await monitor() }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(buttonTitle, systemImage: pictureInPicture.isActive ? "pip.exit" : "pip.enter") {
+                        togglePictureInPicture()
+                    }
+                    .labelStyle(.iconOnly)
+                    .help(pictureInPicture.isSupported ? buttonTitle : "此 Mac 无法使用画中画")
+                    .disabled(!pictureInPicture.isSupported || pictureInPicture.isTransitioning)
+                }
+            }
+            .onAppear { model.setDashboardVisible(true, id: dashboardID) }
+            .onDisappear { model.setDashboardVisible(false, id: dashboardID) }
+            .alert(
+                "无法打开画中画",
+                isPresented: Binding(
+                    get: { pictureInPicture.errorMessage != nil },
+                    set: { if !$0 { pictureInPicture.errorMessage = nil } })
+            ) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(pictureInPicture.errorMessage ?? "")
+            }
     }
 
-    private func monitor() async {
-        samples = []
-        let sampler = MacPerformanceSampler()
-        while let sample = await sampler.read(), !Task.isCancelled {
-            samples.removeAll { $0.time < sample.time - PerformanceSample.historyDuration }
-            samples.append(sample)
-            do {
-                try await Task.sleep(for: .seconds(1), tolerance: .milliseconds(50))
-            } catch {
-                return
+    private func togglePictureInPicture() {
+        let window = NSApp.keyWindow
+        let selectDashboard = selectDashboard
+        let openWindow = openWindow
+        model.pictureInPicture.toggle(samples: model.samples, colorScheme: colorScheme) { [weak window, weak model] in
+            if let window, window.isVisible || window.isMiniaturized || NSApp.isHidden {
+                selectDashboard()
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                NSApp.activate()
+                window.makeKeyAndOrderFront(nil)
+                return true
             }
+
+            model?.restoreDashboardInNextWindow()
+            openWindow(id: "main")
+            NSApp.activate()
+            return false
         }
     }
 }
@@ -29,24 +65,46 @@ struct PerformanceDashboard: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let inset: CGFloat = 14
-            let gap: CGFloat = 10
-            let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: gap), count: 3)
-            let width = max(3 * 132 + 2 * gap, geometry.size.width - 2 * inset)
-            let cardHeight = max(146, (geometry.size.height - 2 * inset - gap) / 2)
+            let minimum = PerformanceCardGrid.minimumSize
+            let size = CGSize(
+                width: max(minimum.width, geometry.size.width), height: max(minimum.height, geometry.size.height))
 
             ScrollView([.vertical, .horizontal]) {
-                LazyVGrid(columns: columns, spacing: gap) {
-                    ForEach(PerformanceMetric.all) { metric in
-                        metricCard(metric).frame(height: cardHeight)
-                    }
-                    processesCard.frame(height: cardHeight)
-                }
-                .frame(width: width)
-                .padding(inset)
+                PerformanceCardGrid(samples: samples, size: size)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+struct PerformanceCardGrid: View {
+    private static let inset: CGFloat = 14
+    private static let gap: CGFloat = 10
+    static let minimumSize = CGSize(width: 3 * 132 + 2 * gap + 2 * inset, height: 2 * 146 + gap + 2 * inset)
+
+    let samples: [PerformanceSample]
+    let size: CGSize
+
+    var body: some View {
+        let width = (size.width - 2 * Self.inset - 2 * Self.gap) / 3
+        let height = (size.height - 2 * Self.inset - Self.gap) / 2
+        let metrics = PerformanceMetric.all
+
+        Grid(horizontalSpacing: Self.gap, verticalSpacing: Self.gap) {
+            GridRow {
+                ForEach(metrics.prefix(3)) { metric in
+                    metricCard(metric).frame(width: width, height: height)
+                }
+            }
+            GridRow {
+                ForEach(metrics.dropFirst(3)) { metric in
+                    metricCard(metric).frame(width: width, height: height)
+                }
+                processesCard.frame(width: width, height: height)
+            }
+        }
+        .frame(width: size.width, height: size.height)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
