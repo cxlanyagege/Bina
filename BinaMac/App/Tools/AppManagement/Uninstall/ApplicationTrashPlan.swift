@@ -9,6 +9,7 @@ struct UninstallFile: Equatable, Sendable {
     private let inode: ino_t
     private let birthSeconds: Int
     private let birthNanoseconds: Int
+    private let owner: uid_t
 
     init(at url: URL) throws {
         let path = url.standardizedFileURL.path
@@ -27,10 +28,37 @@ struct UninstallFile: Equatable, Sendable {
         inode = info.st_ino
         birthSeconds = info.st_birthtimespec.tv_sec
         birthNanoseconds = info.st_birthtimespec.tv_nsec
+        owner = info.st_uid
     }
+
+    var identityArguments: [String] { [String(device), String(inode), String(birthSeconds), String(birthNanoseconds)] }
+
+    var requiresAdministratorTrashAccess: Bool {
+        guard owner == 0, isDirectory, isInside(URL(filePath: "/Applications", directoryHint: .isDirectory)) else {
+            return false
+        }
+        return [url.path, url.deletingLastPathComponent().path].contains { access($0, W_OK) != 0 && errno == EACCES }
+    }
+
+    func isOnVolume(_ volume: dev_t) -> Bool { device == volume }
 
     func validate() throws {
         guard try UninstallFile(at: url) == self else { throw UninstallFileError.changed }
+    }
+
+    func isMissingFromOriginalLocation() throws -> Bool {
+        do {
+            _ = try Self.fileInfo(at: url.path)
+            return false
+        } catch  where InstalledApplicationCatalog.isMissingFile(error) {
+            // An unmounted volume or a redirected parent does not confirm removal of the application.
+            let parent = url.deletingLastPathComponent()
+            let info = try Self.fileInfo(at: parent.path)
+            guard info.st_dev == device, info.st_mode & S_IFMT == S_IFDIR,
+                parent.resolvingSymlinksInPath().path == parent.path
+            else { throw UninstallFileError.changed }
+            return true
+        }
     }
 
     func isInside(_ directory: URL) -> Bool {
@@ -62,12 +90,14 @@ enum UninstallFileError: LocalizedError {
     case unsafeLocation
     case changed
     case outsideScope
+    case applicationStillPresent
 
     var errorDescription: String? {
         switch self {
         case .unsafeLocation: String(localized: "此位置无法安全处理。")
         case .changed: String(localized: "项目已更改，请重新打开卸载预览。")
         case .outsideScope: String(localized: "该项目已超出本次扫描的目录。")
+        case .applicationStillPresent: String(localized: "应用仍在原位置。请先在访达中将它移到废纸篓。")
         }
     }
 
@@ -88,6 +118,7 @@ struct ApplicationTrashPlan: Sendable {
     struct Outcome: Identifiable, Sendable {
         enum Status: Sendable {
             case moved(destination: URL?)
+            case removedManually
             case failed(String)
             case skipped
         }
@@ -98,8 +129,10 @@ struct ApplicationTrashPlan: Sendable {
         var id: URL { originalURL }
 
         var succeeded: Bool {
-            if case .moved = status { return true }
-            return false
+            switch status {
+            case .moved, .removedManually: true
+            case .failed, .skipped: false
+            }
         }
     }
 
@@ -118,39 +151,62 @@ struct ApplicationTrashPlan: Sendable {
 
     @concurrent
     func execute(
-        trash: @Sendable (URL) throws -> URL? = moveToTrash
+        afterManualRemoval: Bool = false,
+        trash: @Sendable (URL) throws -> URL? = moveToTrash,
+        administratorTrash: @Sendable (UninstallFile) async throws -> URL? = AdministratorApplicationTrash.move
     ) async -> [Outcome] {
         let outermost = Self.outermostItems(in: relatedItems).map(\.file)
-        let appOutcome = move(application, using: trash) {
+        let appOutcome = await outcome(for: application) {
             guard application.isDirectory, application.url.pathExtension.caseInsensitiveCompare("app") == .orderedSame,
                 application.url.path != Bundle.main.bundleURL.resolvingSymlinksInPath().path
             else { throw UninstallFileError.unsafeLocation }
+            if afterManualRemoval {
+                guard try application.isMissingFromOriginalLocation() else {
+                    throw UninstallFileError.applicationStillPresent
+                }
+                return .removedManually
+            }
+            try application.validate()
+            do {
+                return .moved(destination: try trash(application.url))
+            } catch  where UninstallFileError.isPermissionDenied(error) {
+                try application.validate()
+                guard let destination = try await administratorTrash(application) else { throw error }
+                return .moved(destination: destination)
+            }
         }
         guard appOutcome.succeeded else {
             return [appOutcome] + outermost.map { Outcome(originalURL: $0.url, status: .skipped) }
         }
 
-        return [appOutcome]
-            + outermost.map { item in
-                move(item, using: trash) {
-                    guard scanDirectories.contains(where: item.isInside),
-                        item.url.pathExtension.caseInsensitiveCompare("app") != .orderedSame
-                    else { throw UninstallFileError.outsideScope }
-                }
+        var results = [appOutcome]
+        for item in outermost {
+            let result = await outcome(for: item) {
+                guard scanDirectories.contains(where: item.isInside),
+                    item.url.pathExtension.caseInsensitiveCompare("app") != .orderedSame
+                else { throw UninstallFileError.outsideScope }
+                try item.validate()
+                return .moved(destination: try trash(item.url))
             }
+            results.append(result)
+        }
+        return results
     }
 
-    private func move(
-        _ file: UninstallFile, using trash: (URL) throws -> URL?, validate: () throws -> Void
-    ) -> Outcome {
+    private func outcome(
+        for file: UninstallFile, operation: () async throws -> Outcome.Status
+    ) async -> Outcome {
         do {
-            try validate()
-            try file.validate()
-            return Outcome(originalURL: file.url, status: .moved(destination: try trash(file.url)))
+            return Outcome(originalURL: file.url, status: try await operation())
         } catch {
-            var reason = error.localizedDescription
-            if file == application && UninstallFileError.isPermissionDenied(error) {
-                reason += "\n" + String(localized: "如果 macOS 限制了此操作，请在「系统设置 → 隐私与安全性 → App 管理」中检查 Bina 的权限。")
+            let reason: String
+            if UninstallFileError.isPermissionDenied(error) {
+                reason =
+                    file == application
+                    ? String(localized: "macOS 拒绝移动此应用。请在访达中将它移到废纸篓，并按系统提示授权。")
+                    : String(localized: "macOS 拒绝移动此项目。请在访达中核对项目及其所在目录的权限。")
+            } else {
+                reason = error.localizedDescription
             }
             return Outcome(originalURL: file.url, status: .failed(reason))
         }

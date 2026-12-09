@@ -47,7 +47,10 @@ struct AppUninstallSheet: View {
                 Text("卸载「\(review.application.name)」")
                     .font(.title3.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
-                if review.appWasMoved {
+                if case .removedManually? = review.outcomes?.first?.status {
+                    Text("应用已从原位置移走。")
+                        .foregroundStyle(.secondary)
+                } else if review.appWasMoved {
                     Text("应用已移到废纸篓。")
                         .foregroundStyle(.secondary)
                 } else if review.outcomes != nil {
@@ -144,8 +147,15 @@ struct AppUninstallSheet: View {
                 switch outcome.status {
                 case .moved:
                     Text("已移到废纸篓").font(.caption)
+                case .removedManually:
+                    Text("已从原位置移走").font(.caption)
                 case .failed(let reason):
                     Text(reason).font(.caption).foregroundStyle(.red)
+                    if outcome.originalURL.path == review.application.url.path {
+                        Button("在访达中显示") { revealInFinder(outcome.originalURL) }
+                            .buttonStyle(.link)
+                            .disabled(review.activity != nil)
+                    }
                 case .skipped:
                     Text("尚未处理").font(.caption).foregroundStyle(.secondary)
                 }
@@ -177,9 +187,17 @@ struct AppUninstallSheet: View {
             } else {
                 if !review.appWasMoved {
                     Button("返回确认") { review.returnToReview() }
+                        .disabled(review.activity != nil)
+                }
+                if review.canContinueAfterManualRemoval {
+                    Button("继续清理", role: .destructive) {
+                        Task { await review.moveSelection(afterManualRemoval: true) }
+                    }
+                    .disabled(review.activity != nil)
                 }
                 Button("完成") { dismiss() }
                     .keyboardShortcut(.defaultAction)
+                    .disabled(review.activity != nil)
             }
         }
     }

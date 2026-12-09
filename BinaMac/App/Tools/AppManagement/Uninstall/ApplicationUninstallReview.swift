@@ -28,6 +28,7 @@ final class ApplicationUninstallReview {
     }
 
     var appWasMoved: Bool { outcomes?.first?.succeeded == true }
+    var canContinueAfterManualRemoval: Bool { outcomes?.first?.succeeded == false && !selectedCandidates.isEmpty }
     var itemCount: Int { (scan?.candidates.count ?? 0) + 1 }
     var selectedItemCount: Int { selectedCandidates.count + 1 }
 
@@ -42,7 +43,7 @@ final class ApplicationUninstallReview {
         activity = .scanning
         defer { activity = nil }
         errorMessage = nil
-        let otherCopies = otherCopiesExist
+        let otherCopies = otherCopiesExist()
         let previous = scan.map { Dictionary(uniqueKeysWithValues: $0.candidates.map { ($0.id, $0.file) }) }
         do {
             let result = try await ApplicationResidueScanner.scan(
@@ -67,15 +68,19 @@ final class ApplicationUninstallReview {
         }
     }
 
-    func moveSelection(trash: @Sendable (URL) throws -> URL? = ApplicationTrashPlan.moveToTrash) async {
-        guard activity == nil, let scan, outcomes == nil else { return }
+    func moveSelection(
+        afterManualRemoval: Bool = false, trash: @Sendable (URL) throws -> URL? = ApplicationTrashPlan.moveToTrash
+    ) async {
+        guard activity == nil, let scan,
+            afterManualRemoval ? canContinueAfterManualRemoval : outcomes == nil
+        else { return }
         errorMessage = nil
-        guard !isRunning else {
+        guard !isRunning(checkingBundleIdentifier: afterManualRemoval) else {
             errorMessage = String(localized: "请先退出此应用，再移到废纸篓。")
             return
         }
         let selected = selectedCandidates
-        guard selected.isEmpty || !otherCopiesExist else {
+        guard selected.isEmpty || !otherCopiesExist(ignoringTrash: afterManualRemoval) else {
             errorMessage = String(localized: "还有一份同 Bundle ID 的应用。请重新打开卸载预览，核对共享文件。")
             return
         }
@@ -84,11 +89,11 @@ final class ApplicationUninstallReview {
         defer { activity = nil }
         let plan = ApplicationTrashPlan(
             application: scan.application, relatedItems: selected, scanDirectories: scanDirectories)
-        outcomes = await plan.execute(trash: trash)
+        outcomes = await plan.execute(afterManualRemoval: afterManualRemoval, trash: trash)
     }
 
     func returnToReview() {
-        guard !appWasMoved else { return }
+        guard activity == nil, !appWasMoved else { return }
         outcomes = nil
     }
 
@@ -96,18 +101,31 @@ final class ApplicationUninstallReview {
         scan?.candidates.filter { $0.disposition.isSelectable && selection.contains($0.id) } ?? []
     }
 
-    private var isRunning: Bool {
+    private func isRunning(checkingBundleIdentifier: Bool) -> Bool {
         NSWorkspace.shared.runningApplications.contains {
-            $0.bundleURL?.resolvingSymlinksInPath().path == application.url.path
+            if checkingBundleIdentifier, let bundleIdentifier = application.bundleIdentifier,
+                $0.bundleIdentifier == bundleIdentifier
+            {
+                return true
+            }
+            return $0.bundleURL?.resolvingSymlinksInPath().path == application.url.path
         }
     }
 
-    private var otherCopiesExist: Bool {
+    private func otherCopiesExist(ignoringTrash: Bool = false) -> Bool {
         guard let bundleIdentifier = application.bundleIdentifier else { return false }
-        return catalogHasOtherCopies
-            || NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleIdentifier).contains { url in
-                let canonical = url.resolvingSymlinksInPath()
-                return canonical.path != application.url.path && FileManager.default.fileExists(atPath: canonical.path)
-            }
+        if catalogHasOtherCopies { return true }
+        let trashDirectory =
+            ignoringTrash
+            ? try? FileManager.default.url(
+                for: .trashDirectory, in: .userDomainMask, appropriateFor: application.url.deletingLastPathComponent(),
+                create: false
+            ).resolvingSymlinksInPath()
+            : nil
+        return NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleIdentifier).contains { url in
+            let canonical = url.resolvingSymlinksInPath()
+            if let trashDirectory, canonical.pathComponents.starts(with: trashDirectory.pathComponents) { return false }
+            return canonical.path != application.url.path && FileManager.default.fileExists(atPath: canonical.path)
+        }
     }
 }

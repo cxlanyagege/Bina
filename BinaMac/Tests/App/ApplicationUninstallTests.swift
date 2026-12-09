@@ -429,21 +429,155 @@ struct ApplicationUninstallTests {
 
         let outcomes = await plan.execute { url in
             calls.withLock { $0.append(url.path) }
-            throw CocoaError(.fileWriteNoPermission)
+            throw NSError(
+                domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError,
+                userInfo: [NSLocalizedDescriptionKey: "You don’t have permission to access the diagnostic report."])
         }
 
         #expect(calls.withLock { $0 } == [fixture.application.url.path])
         #expect(outcomes.count == 2)
         if case .failed(let reason) = outcomes.first?.status {
-            #expect(reason.contains("App 管理"))
+            #expect(reason.contains("在访达中"))
+            #expect(!reason.contains("App 管理"))
+            #expect(!reason.contains("diagnostic report"))
         } else {
-            Issue.record("The app move failure should include the macOS permission setting.")
+            Issue.record("The application permission error should explain the Finder recovery path.")
         }
         #expect(outcomes.last?.originalURL.path == cache.path)
         if case .skipped = outcomes.last?.status {
         } else {
             Issue.record("The related item should remain when moving the app fails.")
         }
+    }
+
+    @Test func movesTheApplicationAsAdministratorBeforeMovingSelectedFiles() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let cache = try fixture.write("Library/Caches/com.example.Demo")
+        let scan = try await fixture.scan()
+        let plan = ApplicationTrashPlan(
+            application: scan.application, relatedItems: scan.candidates, scanDirectories: [fixture.library])
+        let calls = Mutex<[String]>([])
+        let destination = fixture.root.appending(path: "Trash/Demo.app")
+
+        let results = await plan.execute(
+            trash: { url in
+                calls.withLock { $0.append(url.path) }
+                if url.path == scan.application.url.path { throw CocoaError(.fileWriteNoPermission) }
+                return url
+            },
+            administratorTrash: { application in
+                #expect(application == scan.application)
+                calls.withLock { $0.append("authorize") }
+                return destination
+            })
+
+        #expect(calls.withLock { $0 } == [scan.application.url.path, "authorize", cache.path])
+        #expect(results.map(\.succeeded) == [true, true])
+        if case .moved(let moved) = results.first?.status {
+            #expect(moved == destination)
+        } else {
+            Issue.record("The authorized move should report the destination.")
+        }
+    }
+
+    @Test func stopsTheBatchWhenAdministratorAuthorizationIsCancelled() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        _ = try fixture.write("Library/Caches/com.example.Demo")
+        let scan = try await fixture.scan()
+        let plan = ApplicationTrashPlan(
+            application: scan.application, relatedItems: scan.candidates, scanDirectories: [fixture.library])
+        let calls = Mutex<[URL]>([])
+
+        let results = await plan.execute(
+            trash: { url in
+                calls.withLock { $0.append(url) }
+                throw CocoaError(.fileWriteNoPermission)
+            },
+            administratorTrash: { _ in throw CancellationError() })
+
+        #expect(calls.withLock { $0 } == [scan.application.url])
+        #expect(results.map(\.succeeded) == [false, false])
+        if case .skipped = results.last?.status {
+        } else {
+            Issue.record("The related move should be skipped when administrator authorization is cancelled.")
+        }
+    }
+
+    @Test func doesNotRequestAdministratorAuthorizationForRelatedItems() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let cache = try fixture.write("Library/Caches/com.example.Demo")
+        let scan = try await fixture.scan()
+        let plan = ApplicationTrashPlan(
+            application: scan.application, relatedItems: scan.candidates, scanDirectories: [fixture.library])
+
+        let results = await plan.execute(
+            trash: { url in
+                if url.path == cache.path { throw CocoaError(.fileWriteNoPermission) }
+                return url
+            },
+            administratorTrash: { _ in
+                Issue.record("Only the reviewed application can require administrator authorization.")
+                return nil
+            })
+
+        #expect(results.map(\.succeeded) == [true, false])
+    }
+
+    @Test @MainActor func continuesWithSelectedItemsAfterTheApplicationIsRemovedManually() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let cache = try fixture.write("Library/Caches/com.example.Demo")
+        _ = try fixture.write("Library/Group Containers/com.example.Demo/data")
+        let review = ApplicationUninstallReview(
+            application: fixture.application, catalogHasOtherCopies: false, scanDirectories: [fixture.library])
+        await review.rescan()
+        let calls = Mutex<[String]>([])
+
+        await review.moveSelection { _ in throw CocoaError(.fileWriteNoPermission) }
+        #expect(review.canContinueAfterManualRemoval)
+        await review.moveSelection(afterManualRemoval: true) { url in
+            calls.withLock { $0.append(url.path) }
+            return url
+        }
+        #expect(calls.withLock { $0.isEmpty })
+        #expect(!review.appWasMoved)
+
+        let trash = try fixture.write("Manual Trash/fixture").deletingLastPathComponent()
+        try FileManager.default.moveItem(
+            at: fixture.application.url, to: trash.appending(path: fixture.application.url.lastPathComponent))
+        await review.moveSelection(afterManualRemoval: true) { url in
+            calls.withLock { $0.append(url.path) }
+            return url
+        }
+        #expect(calls.withLock { $0 } == [cache.path])
+        #expect(review.outcomes?.map(\.succeeded) == [true, true])
+        if case .removedManually = review.outcomes?.first?.status {
+        } else {
+            Issue.record("The application result should record manual removal.")
+        }
+    }
+
+    @Test func skipsRelatedItemsWhenTheOriginalApplicationDirectoryIsUnavailable() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let bundle = try fixture.write("Volume/Applications/Other.app/Contents/Info.plist")
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let app = try UninstallFile(at: bundle)
+        _ = try fixture.write("Library/Caches/com.example.Demo")
+        let scan = try await fixture.scan()
+        let plan = ApplicationTrashPlan(
+            application: app, relatedItems: scan.candidates, scanDirectories: [fixture.library])
+        try FileManager.default.moveItem(
+            at: fixture.root.appending(path: "Volume"), to: fixture.root.appending(path: "Unavailable"))
+
+        let outcomes = await plan.execute(afterManualRemoval: true) { _ in
+            Issue.record("An inaccessible application location should not allow a related move.")
+            return nil
+        }
+        #expect(outcomes.map(\.succeeded) == [false, false])
     }
 
     @Test func revalidatesEachSelectedFileAndReportsPartialResults() async throws {
