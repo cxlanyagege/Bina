@@ -10,13 +10,14 @@ struct ApplicationResidueIdentity {
         "Contents/Helpers",
         "Contents/Library/SystemExtensions",
     ]
+    private static let executableDirectory = "Contents/MacOS"
     private static let componentExtensions: Set<String> = ["app", "appex", "xpc", "systemextension"]
     private static let artifactExtensions: Set<String> = [
         "plist", "log", "savedstate", "binarycookies", "cookies", "sfl", "sfl2", "sfl3",
         "ips", "crash", "hang", "spin", "diag", "bom", "pkg", "db", "sqlite", "sqlite3", "json",
         "prefpane", "qlgenerator", "plugin", "workflow",
     ]
-    private static let diagnosticExtensions: Set<String> = ["ips", "crash", "hang", "spin", "diag", "plist"]
+    private static let diagnosticExtensions = ApplicationDiagnosticReport.extensions.union(["plist"])
     private static let versionSuffix = #"[\s_-]+[0-9]+(?:\.[0-9]+)*$"#
     private static let diagnosticSuffix =
         #"[-_](?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[-_t].*)?$"#
@@ -30,6 +31,7 @@ struct ApplicationResidueIdentity {
     private let shortenedIDs: Set<String>
     private let names: Set<String>
     private let diagnosticNames: Set<String>
+    private let diagnosticComponentIDs: [String: Set<String>]
     private let identifierPatterns: [NSRegularExpression]
 
     init(application: InstalledApplication, info: [String: Any], localizedInfo: [String: Any]?) {
@@ -56,13 +58,11 @@ struct ApplicationResidueIdentity {
             "app", "electron", "helper", "javaappstub", "launcher", "main", "updater",
         ]
         let processName = (info["CFBundleExecutable"] as? String).map(Self.normalizedName)
-        if let processName, processName.count >= 3, !genericExecutables.contains(processName) {
-            diagnosticNames = names.union([processName])
-        } else {
-            diagnosticNames = names
-        }
+        let processNames = processName.map { $0.count >= 3 ? [$0] : [] } ?? []
+        diagnosticNames = names.union(processNames).subtracting(genericExecutables)
 
         var identifiers: Set<String> = []
+        var diagnosticIdentifiers: [String: Set<String>] = [:]
         let signingInfo = Self.signingInformation(at: application.url)
         var groups = Self.applicationGroups(in: signingInfo)
         if let primaryID, let teamID = signingInfo[kSecCodeInfoTeamIdentifier as String] as? String {
@@ -72,7 +72,7 @@ struct ApplicationResidueIdentity {
             signedGroupPrefixes = []
         }
         var unreadable: [URL] = []
-        for path in Self.componentDirectories {
+        for path in Self.componentDirectories + [Self.executableDirectory] {
             do {
                 let directory = try UninstallFile.directory(at: path, in: application.url)
                 let entries = try FileManager.default.contentsOfDirectory(
@@ -82,6 +82,11 @@ struct ApplicationResidueIdentity {
                         let component = Bundle(url: url),
                         let identifier = component.bundleIdentifier?.lowercased(), identifier != primaryID
                     else { continue }
+                    if let executable = component.infoDictionary?["CFBundleExecutable"] as? String {
+                        diagnosticIdentifiers[executable.lowercased(), default: []].insert(identifier)
+                    }
+                    // Components beside the main executable provide diagnostic identities for this scan.
+                    guard path != Self.executableDirectory else { continue }
                     identifiers.insert(identifier)
                     groups.formUnion(Self.applicationGroups(in: Self.signingInformation(at: url)))
                 }
@@ -92,6 +97,7 @@ struct ApplicationResidueIdentity {
             }
         }
         componentIDs = identifiers
+        diagnosticComponentIDs = diagnosticIdentifiers
         groupIDs = groups
         unreadableLocations = unreadable
         if let primaryID { identifiers.insert(primaryID) }
@@ -143,11 +149,28 @@ struct ApplicationResidueIdentity {
             }
     }
 
-    func matchesDiagnosticName(of url: URL) -> Bool {
-        guard Self.diagnosticExtensions.contains(url.pathExtension.lowercased()) else { return false }
+    func diagnosticEvidence(for url: URL, applicationURL: URL) throws -> UninstallCandidate.Evidence? {
+        guard Self.diagnosticExtensions.contains(url.pathExtension.lowercased()) else { return nil }
         let stem = url.deletingPathExtension().lastPathComponent.lowercased()
-        guard let suffix = stem.range(of: Self.diagnosticSuffix, options: .regularExpression) else { return false }
-        return diagnosticNames.contains(Self.normalizedName(String(stem[..<suffix.lowerBound])))
+        guard let suffix = stem.range(of: Self.diagnosticSuffix, options: .regularExpression) else { return nil }
+        let executable = String(stem[..<suffix.lowerBound])
+        if diagnosticNames.contains(Self.normalizedName(executable)) { return .diagnosticName }
+
+        guard let report = try ApplicationDiagnosticReport.read(at: url) else { return nil }
+        if let path = report.executablePath {
+            let executableURL = URL(filePath: path).resolvingSymlinksInPath()
+            let reportedPath = InstalledApplicationCatalog.logicalPath(of: executableURL)
+            let contents = InstalledApplicationCatalog.logicalPath(of: applicationURL) + "/Contents/"
+            return reportedPath.hasPrefix(contents) ? .diagnosticProcess : nil
+        }
+        guard let identifier = report.bundleIdentifier else { return nil }
+        if identifier == bundleID { return .diagnosticProcess }
+        guard diagnosticComponentIDs[executable]?.contains(identifier) == true else { return nil }
+        // Third-party helpers can share the same bundle ID across applications. Require an app-scoped ID without a path.
+        let productScoped =
+            bundleID.map { identifier.hasPrefix($0 + ".") } == true
+            || shortenedIDs.contains { identifier.hasPrefix($0 + ".") }
+        return productScoped ? .diagnosticProcess : nil
     }
 
     private static func normalizedName(_ rawName: String) -> String {

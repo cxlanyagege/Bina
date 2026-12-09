@@ -7,7 +7,7 @@ struct UninstallCandidate: Identifiable, Sendable {
 
     enum Evidence: Sendable {
         case bundleIdentifier, componentBundleIdentifier, bundleIdentifierVariant, applicationName, diagnosticName,
-            applicationGroup, launchProgram
+            diagnosticProcess, applicationGroup, launchProgram
     }
 
     enum Disposition: Sendable {
@@ -76,7 +76,7 @@ struct ApplicationResidueScanner {
             $0.path.split(separator: "/").first.map(String.init)
         })
     private static let entryKeys: Set<URLResourceKey> = [
-        .isSymbolicLinkKey, .isDirectoryKey, .isPackageKey, .isHiddenKey,
+        .isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey, .isPackageKey, .isHiddenKey,
     ]
 
     private let application: InstalledApplication
@@ -186,7 +186,7 @@ struct ApplicationResidueScanner {
             do {
                 let values = try url.resourceValues(forKeys: Self.entryKeys)
                 guard values.isSymbolicLink != true, url.pathExtension.lowercased() != "app" else { continue }
-                if let evidence = try evidence(for: url, kind: kind, isDirectory: values.isDirectory == true) {
+                if let evidence = try evidence(for: url, kind: kind, values: values) {
                     let file = try UninstallFile(at: url)
                     if candidates[file.url] == nil {
                         // Listing a container by name avoids opening protected data just to compute its size.
@@ -213,8 +213,9 @@ struct ApplicationResidueScanner {
     }
 
     private func evidence(
-        for url: URL, kind: UninstallCandidate.Kind, isDirectory: Bool
+        for url: URL, kind: UninstallCandidate.Kind, values: URLResourceValues
     ) throws -> UninstallCandidate.Evidence? {
+        let isDirectory = values.isDirectory == true
         let filename = url.lastPathComponent.lowercased()
         let name = filename.hasPrefix(".") ? String(filename.dropFirst()) : filename
         let parent = url.deletingLastPathComponent().lastPathComponent
@@ -252,8 +253,10 @@ struct ApplicationResidueScanner {
             }
         }
         if identity.matchesIdentifierVariant(name) { return .bundleIdentifierVariant }
-        if !isDirectory, kind == .log, identity.matchesDiagnosticName(of: url) {
-            return .diagnosticName
+        if kind == .log, values.isRegularFile == true,
+            let match = try identity.diagnosticEvidence(for: url, applicationURL: application.url)
+        {
+            return match
         }
         return identity.matchesQualifiedName(name) || identity.matchesName(of: url, isDirectory: isDirectory)
             ? .applicationName : nil

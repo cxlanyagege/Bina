@@ -249,6 +249,82 @@ struct ApplicationUninstallTests {
         #expect(items[job.path]?.disposition == .reviewOnly)
     }
 
+    @Test func findsEmbeddedAppDiagnosticsInTheSharedLibrary() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let library = fixture.root.appending(path: "Shared/Library", directoryHint: .isDirectory)
+        let executable = try fixture.writeEmbeddedApplication(
+            "Contents/MacOS/Virtual Machine.app", identifier: "com.example.vm", executable: "demo_vm_app")
+        let header = """
+            Date/Time: 2026-12-08 22:02:20.058 +0800
+
+            Data Source: Microstackshots
+
+            Command: demo_vm_app
+            """
+        let report = try fixture.write(
+            "Shared/Library/Logs/DiagnosticReports/demo_vm_app_2026-12-08-220844_Mac.diag",
+            data: Data(
+                """
+                \(header)
+                Path: \(executable.path)
+                Identifier: com.example.vm
+
+                Event: disk writes
+                """.utf8))
+        _ = try fixture.write(
+            "Shared/Library/Logs/DiagnosticReports/demo_vm_app_2026-12-08-230000_Mac.diag",
+            data: Data(
+                """
+                \(header)
+
+                Event: disk writes
+
+                Powerstats for: another process
+                Path: \(executable.path)
+                Identifier: com.example.vm
+                """.utf8))
+
+        let scan = try await ApplicationResidueScanner.scan(
+            application: fixture.application, directories: [fixture.library, library], hasOtherCopies: false)
+        #expect(scan.candidates.map(\.file.url.path) == [report.path])
+        #expect(scan.candidates.first?.evidence == .diagnosticProcess)
+        #expect(scan.candidates.first?.disposition == .selectedByDefault)
+    }
+
+    @Test func verifiesGenericProcessDiagnosticsWithTheirPathOrScopedIdentifier() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let identifier = "com.example.Demo.Helper"
+        _ = try fixture.writeEmbeddedApplication(
+            "Contents/MacOS/Helper.app", identifier: identifier, executable: "Helper")
+        let sharedIdentifier = "org.example.shared.Updater"
+        let updater = try fixture.writeEmbeddedApplication(
+            "Contents/Frameworks/Update.framework/Versions/A/Helpers/Updater.app",
+            identifier: sharedIdentifier, executable: "Updater")
+        _ = try fixture.writeEmbeddedApplication(
+            "Contents/Library/LoginItems/Updater.app", identifier: sharedIdentifier, executable: "Updater")
+
+        let scoped = try fixture.write(
+            "Library/Logs/DiagnosticReports/Helper-2026-12-08-000001.ips",
+            data: ipsReport(identifier: identifier))
+        let nested = try fixture.write(
+            "Library/Logs/DiagnosticReports/Updater-2026-12-08-000002.ips",
+            data: ipsReport(identifier: sharedIdentifier, executablePath: updater.path))
+        _ = try fixture.write(
+            "Library/Logs/DiagnosticReports/Helper-2026-12-08-000003.ips",
+            data: ipsReport(
+                identifier: identifier, executablePath: fixture.root.path + "/Demo.app-copy/Contents/MacOS/Helper"))
+        _ = try fixture.write("Library/Logs/DiagnosticReports/Helper-2026-12-08-000004.ips")
+        _ = try fixture.write(
+            "Library/Logs/DiagnosticReports/Updater-2026-12-08-000005.ips",
+            data: ipsReport(identifier: sharedIdentifier))
+
+        let scan = try await fixture.scan()
+        #expect(Set(scan.candidates.map(\.file.url.path)) == [scoped.path, nested.path])
+        #expect(scan.candidates.allSatisfy { $0.evidence == .diagnosticProcess })
+    }
+
     @Test func findsQualifiedNamesAndShortenedProductIdentifiers() async throws {
         let fixture = try Fixture(name: "Parallels Desktop", bundleIdentifier: "com.parallels.desktop.console")
         defer { fixture.cleanUp() }
@@ -424,6 +500,14 @@ struct ApplicationUninstallTests {
         #expect(outcomes.map(\.succeeded) == [false])
     }
 
+    private func ipsReport(identifier: String, executablePath: String? = nil) throws -> Data {
+        var report = try JSONSerialization.data(withJSONObject: ["bundleID": identifier])
+        report.append(0x0A)
+        let body = executablePath.map { ["procPath": $0] } ?? [:]
+        report.append(try JSONSerialization.data(withJSONObject: body, options: .prettyPrinted))
+        return report
+    }
+
     private struct Fixture {
         let root: URL
         let application: InstalledApplication
@@ -458,6 +542,18 @@ struct ApplicationUninstallTests {
                 at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: file)
             return file
+        }
+
+        func writeEmbeddedApplication(_ path: String, identifier: String, executable: String) throws -> URL {
+            let contents = "\(application.url.lastPathComponent)/\(path)/Contents"
+            _ = try write(
+                "\(contents)/Info.plist",
+                data: PropertyListSerialization.data(
+                    fromPropertyList: [
+                        "CFBundlePackageType": "APPL", "CFBundleIdentifier": identifier,
+                        "CFBundleExecutable": executable,
+                    ], format: .xml, options: 0))
+            return try write("\(contents)/MacOS/\(executable)")
         }
 
         func cleanUp() {
