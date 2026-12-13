@@ -1,6 +1,6 @@
 # Bina for macOS
 
-Bina for macOS is a native toolbox for managing idle sleep, browsing installed applications, running automation rules, monitoring performance, and applying one-click fixes. The interface and built-in help use Simplified Chinese.
+Bina for macOS is a native toolbox for managing idle sleep and display refresh rate, running automation rules, and monitoring performance. The interface and built-in help use Simplified Chinese.
 
 ## Run locally
 
@@ -34,29 +34,6 @@ The app and WidgetKit extension both compile `SetKeepAwakeIntent.swift`. The int
 
 Slow Refresh uses an app-scoped Core Graphics configuration. The session records the display UUID and the exact original mode, including adaptive refresh modes. The app disallows mode switches in a mirroring set because a switch can affect other displays. macOS can end an app-scoped configuration when the process exits. [Core Graphics configuration scope](https://developer.apple.com/documentation/coregraphics/cgconfigureoption/forapponly)
 
-## Application Management
-
-Select Application Management in the tools sidebar to browse separately installed apps. Use the toolbar search field to filter by display name. Select a row to see its version, location, and bundle identifier on the App Details page. With the list focused, use the arrow keys to select a row and Return to open it. The toolbar Back button restores the search and list position.
-
-The tool reads the shared and current user's application folders and supplements them with Spotlight results from local volumes. The catalog omits macOS system apps based on their bundle locations. Separately installed Apple apps are eligible for discovery. Discovery outside the standard folders depends on Spotlight indexing and the file access macOS grants to Bina.
-
-The window caches the catalog and its update results for 15 minutes after a scan. Application Management scans on the first visit and on re-entry after the cache expires. After the first visit, the window watches the standard application folders for installs, removals, and bundle changes. Spotlight can report changes in other indexed locations. A burst of changes triggers one scan while Application Management is visible, including in App Details. Changes detected while another tool is open invalidate the cache for the next visit. The previous catalog remains visible during a scan, and each published catalog starts update checks automatically.
-
-Click the up arrow to the left of the search field to open the update list. Available updates appear as checks finish, with the installed and available versions or the changed build numbers. The arrow becomes a spinner while scans or checks are running. In App Details, click the up arrow to the left of the trash icon for the same popover scoped to that copy. The detail popover shows its source and any available release or download page.
-
-- Mac App Store checks use a local receipt and Spotlight store ID. Bina looks up the Mac listing by ID in Apple's public catalog using the App Store storefront or the system region when the storefront is unavailable. Choose Open App Store to confirm the update for your account when the catalog can't report it.
-- Homebrew Cask checks use the installed inventory at the standard Homebrew prefixes. Bina uses the installed Caskroom link or the recorded application target to match a copy and reads Homebrew's `outdated` status. The inventory is loaded once per check request. Self-updating Casks and unversioned Casks can use an HTTPS Sparkle feed declared by the app. An unversioned Cask with no feed has no comparable release number.
-- Sparkle checks use the bundle's HTTPS feed and compare numeric build numbers in the default channel. Bina uses the release's macOS, hardware, and minimum build requirements. For an app with a dynamically selected feed, a custom version format, or another update mechanism, use the app's updater.
-- Curated sources cover direct installations by exact bundle identifier. Clash Verge Rev, Ollama, and OpenCode use official GitHub releases with matching Mac packages. OpenCode stays on the installed major release series. Visual Studio Code uses Microsoft's stable macOS feed, and AnythingLLM links to its official downloads for manual checks. Apps without a recognized source show Source Unconfirmed.
-
-When macOS denies access to the user’s Cookies scan directory with `EPERM`, entering Application Management opens System Settings once per window session. If System Settings lands on the Privacy & Security overview, as it does in the macOS 27.3 beta, select Full Disk Access there. You can grant access, relaunch Bina if prompted, or continue browsing with the current permissions.
-
-In App Details, click the trash icon to review the application and its related files. Bina automatically searches `~/Library`, `/Library`, and `/private/var/db/receipts`. The scanner checks standard Library locations and bounded subfolders, including nested application support, synced preferences, cookies, diagnostic reports, and recent document lists. Candidates can match bundle identifiers, app names, or variants such as shortened product identifiers and names prefixed by the vendor's identifier. The scanner also checks embedded components, app groups, and launch job references. Reports from embedded processes can match the executable path recorded in the report or an app-scoped component identifier and executable name. A single list shows the icon, name, path, and available size of the application and each related item. Paths in the current user's home directory use `~` in the review and move results. Directory permissions and system-service protections can limit the scan even when Full Disk Access is enabled.
-
-Click a row to highlight it and double-click to reveal the item in Finder. The row context menu can also reveal the item or copy its path. Shared containers and their scripts start unchecked and can be selected for the same move to Trash. Other movable items start checked. Clear the checkbox for any item you want to keep. The footer shows the number of listed items, the number selected, and the combined size of the selection, including the application. If some selected sizes are unavailable, Bina shows a lower bound when calculable. Background services, plug-ins, installer receipts, and files associated with other installed copies are listed for separate review. When Bina finds a dedicated uninstaller, it offers to reveal it in Finder.
-
-Choose Move to Trash to move the reviewed application and the selected related items. Bina validates each item again and moves the application before processing the related items. If a root-owned application in `/Applications` requires write access, macOS can prompt for administrator authorization to move the application into the current user's Trash on the same volume. Cancelling authorization stops the batch. The result lists each move and any failures. If the application move still fails, choose Show in Finder in the result and move the app to the Trash from Finder. Return to the same review and choose Continue Cleanup to process the selection after Bina confirms the app is gone from its original location. macOS may require App Management permission to move an application. See [Privacy & Security settings on Mac](https://support.apple.com/en-bw/guide/mac-help/mchl211c911f/mac).
-
 ## Automation
 
 Select Automation (`自动任务`) in the tools sidebar and click the toolbar plus button. Use Add Condition to insert a time window, power condition, or running app condition. Select the weekdays for a time window and choose All Day or enter its start and end times. Overnight windows belong to the weekday on which they start. Bina uses the Mac's local time. During daylight saving transitions, a skipped boundary advances to the next valid time and a repeated boundary uses its first occurrence.
@@ -84,7 +61,7 @@ Click Enter Picture in Picture (`进入画中画`) in the upper-right toolbar to
 
 ## Troubleshooting
 
-Select Troubleshooting (`疑难杂症`) in the tools sidebar and click **Rebuild Parallels Desktop Shared Applications Folder**. The button immediately and permanently deletes the direct child directories of `~/Applications (Parallels)` and their contents. The tool reports the number of directories deleted and any failures.
+The Troubleshooting (`疑难杂症`) sidebar item currently opens an empty view.
 
 ## Development
 

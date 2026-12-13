@@ -3,7 +3,6 @@ import SwiftUI
 struct MainWindowContent: View {
     private enum Tool {
         case keepAwake
-        case appManagement
         case automation
         case performance
         case troubleshooting
@@ -12,10 +11,7 @@ struct MainWindowContent: View {
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
     let performance: PerformanceMonitorModel
-    let troubleshooting: TroubleshootingModel
     @State private var selection: Tool? = .keepAwake
-    @State private var didRequestAppManagementDiskAccess = false
-    @State private var appManagement = AppManagementModel()
 
     var body: some View {
         NavigationSplitView {
@@ -23,9 +19,6 @@ struct MainWindowContent: View {
                 Section("工具") {
                     NavigationLink(value: Tool.keepAwake) {
                         Label("保持清醒", systemImage: "cup.and.saucer")
-                    }
-                    NavigationLink(value: Tool.appManagement) {
-                        Label("应用管理", systemImage: "square.grid.2x2")
                     }
                     NavigationLink(value: Tool.automation) {
                         Label("自动任务", systemImage: "clock.badge.checkmark")
@@ -44,15 +37,13 @@ struct MainWindowContent: View {
             switch selection {
             case .keepAwake, .none:
                 KeepAwakeView(model: keepAwake)
-            case .appManagement:
-                AppManagementView(model: appManagement, didRequestDiskAccess: $didRequestAppManagementDiskAccess)
             case .automation:
                 AutomationView(model: automation)
             case .performance:
                 let selection = $selection
                 PerformanceMonitorView(model: performance) { selection.wrappedValue = .performance }
             case .troubleshooting:
-                TroubleshootingView(model: troubleshooting)
+                TroubleshootingView()
             }
         }
         .frame(minWidth: 480, minHeight: 320)

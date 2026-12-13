@@ -32,6 +32,23 @@ struct AutomationApplicationTests {
         #expect(throws: CocoaError.self) { try AutomationApplication(reading: url) }
     }
 
+    @Test func trimsWhitespaceFromTheIdentifier() throws {
+        let url = newApplicationURL()
+        defer { deleteApplication(at: url) }
+        try writeMetadata(
+            ["CFBundleIdentifier": " test.bina.AppFixture\n"], at: url.appending(path: "Contents/Info.plist"))
+
+        #expect(try AutomationApplication(reading: url).bundleIdentifier == "test.bina.AppFixture")
+    }
+
+    @Test func rejectsAWhitespaceOnlyIdentifier() throws {
+        let url = newApplicationURL()
+        defer { deleteApplication(at: url) }
+        try writeMetadata(["CFBundleIdentifier": " \n"], at: url.appending(path: "Info.plist"))
+
+        #expect(throws: CocoaError.self) { try AutomationApplication(reading: url) }
+    }
+
     private func newApplicationURL() -> URL {
         FileManager.default.temporaryDirectory.appending(path: "\(UUID()).app", directoryHint: .isDirectory)
     }

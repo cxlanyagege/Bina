@@ -11,7 +11,8 @@ extension AutomationApplication {
         // Core Foundation reads the plist for both Mac and flat iOS-style bundles.
         guard url.isFileURL, url.pathExtension.caseInsensitiveCompare("app") == .orderedSame,
             let info = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any],
-            let identifier = ApplicationBundleMetadata(info: info).bundleIdentifier
+            let identifier = (info["CFBundleIdentifier"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !identifier.isEmpty
         else { throw CocoaError(.fileReadCorruptFile) }
 
         let name =

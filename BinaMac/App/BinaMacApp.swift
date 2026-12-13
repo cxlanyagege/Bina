@@ -16,8 +16,7 @@ struct BinaMacApp: App {
             MainWindowContent(
                 keepAwake: delegate.keepAwake,
                 automation: delegate.automation,
-                performance: delegate.performance,
-                troubleshooting: delegate.troubleshooting
+                performance: delegate.performance
             )
         }
         .defaultSize(width: 680, height: 440)
@@ -43,7 +42,6 @@ final class BinaMacAppDelegate: NSObject, NSApplicationDelegate {
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
     let performance = PerformanceMonitorModel()
-    let troubleshooting = TroubleshootingModel()
 
     override init() {
         let displaySession = KeepAwakeSession(assertion: IdleSleepAssertion(target: .display)) {
