@@ -4,13 +4,11 @@ struct MainWindowContent: View {
     private enum Tool {
         case keepAwake
         case automation
-        case performance
         case troubleshooting
     }
 
     let keepAwake: KeepAwakeModel
     let automation: AutomationModel
-    let performance: PerformanceMonitorModel
     @State private var selection: Tool? = .keepAwake
 
     var body: some View {
@@ -22,9 +20,6 @@ struct MainWindowContent: View {
                     }
                     NavigationLink(value: Tool.automation) {
                         Label("自动任务", systemImage: "clock.badge.checkmark")
-                    }
-                    NavigationLink(value: Tool.performance) {
-                        Label("性能监测", systemImage: "waveform.path.ecg")
                     }
                     NavigationLink(value: Tool.troubleshooting) {
                         Label("疑难杂症", systemImage: "wrench.and.screwdriver")
@@ -39,16 +34,10 @@ struct MainWindowContent: View {
                 KeepAwakeView(model: keepAwake)
             case .automation:
                 AutomationView(model: automation)
-            case .performance:
-                let selection = $selection
-                PerformanceMonitorView(model: performance) { selection.wrappedValue = .performance }
             case .troubleshooting:
                 TroubleshootingView()
             }
         }
         .frame(minWidth: 480, minHeight: 320)
-        .onAppear {
-            if performance.takeDashboardRestoration() { selection = .performance }
-        }
     }
 }
