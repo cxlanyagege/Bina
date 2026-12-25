@@ -32,6 +32,8 @@ Character loading belongs to the app model independently of each immersive track
 
 `CharacterAsset.configureMaterials(in:)` applies the current Columbina asset's presentation contract after import and before attaching the model. It restores two-sided rendering for the source's thin surfaces, retains back-face culling for the single-sided shoe material, and preserves opacity and non-PBR materials. This source-specific material-name contract must be reviewed when replacing the model; it is not a rule for arbitrary future assets.
 
+`CharacterOutfitBinding` resolves seven unique PBR slots by name on the imported rig. Light hides the shoulder cape, cloak and their trims (05–08). Simple also hides the ribbons (04), sleeves and sleeve ornaments (16–17). The binding caches both the original materials and their zero-opacity, alpha-tested variants because RealityKit can drop the material name when applying the mask. Each change validates the slots and commits one component update, preserving the current footwear mesh, eye cover and all unrelated materials. Visibility changes leave the geometry in place. A binding failure disables outfit selection independently of idle and other appearance controls.
+
 ## Current stance and idle implementation
 
 - The converter assigns unique ASCII bone names before USD export. Earlier sanitized name collisions produced a visible model without usable runtime joints. The corrected model and generated pose metadata form one asset-specific contract.

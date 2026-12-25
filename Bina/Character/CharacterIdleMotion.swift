@@ -21,6 +21,8 @@ final class CharacterIdleMotion {
     private(set) var physicsTimingDescription: String?
     private(set) var face: CharacterFaceMotion?
     private(set) var faceMessage: String? = CharacterFaceError.missingProfile.errorDescription
+    private(set) var outfit = CharacterOutfit.original
+    private var outfitBinding: CharacterOutfitBinding?
     private(set) var footwearMode = CharacterFootwearMode.waterHeels
     private(set) var footwearMessage: String?
     private(set) var footwear: CharacterFootwear?
@@ -34,10 +36,36 @@ final class CharacterIdleMotion {
     @ObservationIgnored private var timingCursor = 0
     @ObservationIgnored private let logger = Logger(subsystem: "Bina", category: "CharacterPhysics")
     @ObservationIgnored private let faceLogger = Logger(subsystem: "Bina", category: "CharacterFace")
+    @ObservationIgnored private let outfitLogger = Logger(subsystem: "Bina", category: "CharacterOutfit")
     @ObservationIgnored private let footwearLogger = Logger(subsystem: "Bina", category: "CharacterFootwear")
 
     var cycleTime: TimeInterval { playback.cycleTime }
     var hairPhysicsDiagnostics: CharacterHairPhysics.Diagnostics? { hairPhysics?.diagnostics }
+    var canChangeOutfit: Bool { mode == .playing && outfitBinding != nil }
+    var outfitMessage: String? { outfitBinding == nil ? "服装切换暂不可用，请检查角色材质。" : nil }
+
+    func setOutfit(_ value: CharacterOutfit) {
+        guard canChangeOutfit, outfit != value else { return }
+        if presentOutfit(value) { outfit = value }
+    }
+
+    @discardableResult
+    private func presentOutfit(_ value: CharacterOutfit) -> Bool {
+        guard let outfitBinding else { return false }
+        do {
+            try outfitBinding.apply(value)
+            return true
+        } catch {
+            reportOutfitUnavailable(error)
+            return false
+        }
+    }
+
+    private func reportOutfitUnavailable(_ error: Error) {
+        outfitBinding = nil
+        outfitLogger.error("Outfit binding failed: \(String(describing: error), privacy: .private)")
+    }
+
     var canChangeFootwear: Bool { footwear != nil && mode == .playing }
     var footwearGroundContact: CharacterGroundContact? {
         footwear?.contact(for: mode == .reference ? .waterHeels : footwearMode)
@@ -124,6 +152,10 @@ final class CharacterIdleMotion {
         modelSHA256 = pose.modelSHA256
         rigs = try Self.skinnedModels(in: character).map { try Rig(model: $0, character: character, pose: pose) }
         guard !rigs.isEmpty else { throw CharacterIdleError.missingSkeleton }
+        do {
+            guard rigs.count == 1 else { throw CharacterOutfitBinding.BindingError.missingModel }
+            outfitBinding = try CharacterOutfitBinding(model: rigs[0].model)
+        } catch { reportOutfitUnavailable(error) }
         applyPose()
     }
 
@@ -169,6 +201,7 @@ final class CharacterIdleMotion {
             rig.model.jointTransforms = transforms
         }
         face?.restoreReference()
+        if outfit != .original { presentOutfit(.original) }
     }
 
     func showNatural() {
@@ -176,6 +209,7 @@ final class CharacterIdleMotion {
         attention.reset()
         hairPhysics?.invalidate()
         mode = playback.mode
+        if outfit != .original { presentOutfit(outfit) }
         applyPose()
     }
 
