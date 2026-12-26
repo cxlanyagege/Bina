@@ -21,6 +21,12 @@ final class CharacterIdleMotion {
     private(set) var physicsTimingDescription: String?
     private(set) var face: CharacterFaceMotion?
     private(set) var faceMessage: String? = CharacterFaceError.missingProfile.errorDescription
+    private(set) var wardrobe = CharacterWardrobe.original
+    private(set) var pendingWardrobe: CharacterWardrobe?
+    private(set) var wardrobeMessage: String?
+    @ObservationIgnored private var wardrobeRequest: Task<Entity, Error>?
+    @ObservationIgnored private var variant: CharacterWardrobeBinding?
+    @ObservationIgnored private var faceChannels: [String: String] = [:]
     private(set) var outfit = CharacterOutfit.original
     private var outfitBinding: CharacterOutfitBinding?
     private(set) var footwearMode = CharacterFootwearMode.waterHeels
@@ -41,7 +47,59 @@ final class CharacterIdleMotion {
 
     var cycleTime: TimeInterval { playback.cycleTime }
     var hairPhysicsDiagnostics: CharacterHairPhysics.Diagnostics? { hairPhysics?.diagnostics }
-    var canChangeOutfit: Bool { mode == .playing && outfitBinding != nil }
+    var canChangeOutfit: Bool { wardrobe == .original && mode == .playing && outfitBinding != nil }
+
+    private func cancelWardrobeRequest() {
+        wardrobeRequest?.cancel()
+        wardrobeRequest = nil
+        pendingWardrobe = nil
+    }
+
+    /// Commit only the latest request, after the candidate has passed every
+    /// binding check. A pause followed by resume also invalidates an older load.
+    @discardableResult
+    func setWardrobe(_ choice: CharacterWardrobe, in bundle: Bundle = .main,
+                     canCommit: () -> Bool = { true }) async -> Bool {
+        guard mode == .playing else { return false }
+        cancelWardrobeRequest()
+        wardrobeMessage = nil
+        guard choice != wardrobe else { return false }
+        guard rigs.count == 1 else { return false }
+        let rig = rigs[0]
+        var candidate: CharacterWardrobeBinding?
+        if choice != .original {
+            let request = Task { [modelSHA256] in
+                try await CharacterWardrobeBinding.load(choice, reference: modelSHA256, in: bundle)
+            }
+            wardrobeRequest = request
+            pendingWardrobe = choice
+            defer { if wardrobeRequest == request { cancelWardrobeRequest() } }
+            do {
+                let root = try await request.value
+                guard wardrobeRequest == request, !Task.isCancelled, canCommit() else { return false }
+                candidate = try CharacterWardrobeBinding(
+                    choice, root: root, source: rig.model, reference: rig.reference,
+                    faceChannels: faceChannels, scale: character.scale.x)
+            } catch {
+                guard wardrobeRequest == request, !Task.isCancelled else { return false }
+                let title = choice == .pajamas ? "睡衣" : choice.title
+                wardrobeMessage = "无法加载「\(title)」，已保留当前外观。请检查配套资源后重试。"
+                outfitLogger.error("Wardrobe preparation failed: \(String(describing: error), privacy: .private)")
+                return false
+            }
+        }
+        guard !Task.isCancelled, canCommit() else { return false }
+        if let candidate {
+            candidate.present(rig.model.jointTransforms, face: face?.sample)
+            character.addChild(candidate.root)
+        }
+        variant?.root.removeFromParent()
+        variant = candidate
+        rig.model.isEnabled = candidate == nil
+        wardrobe = choice
+        return true
+    }
+
     var outfitMessage: String? { outfitBinding == nil ? "服装切换暂不可用，请检查角色材质。" : nil }
 
     func setOutfit(_ value: CharacterOutfit) {
@@ -66,9 +124,10 @@ final class CharacterIdleMotion {
         outfitLogger.error("Outfit binding failed: \(String(describing: error), privacy: .private)")
     }
 
-    var canChangeFootwear: Bool { footwear != nil && mode == .playing }
+    var canChangeFootwear: Bool { wardrobe == .original && footwear != nil && mode == .playing }
     var footwearGroundContact: CharacterGroundContact? {
-        footwear?.contact(for: mode == .reference ? .waterHeels : footwearMode)
+        if mode != .reference, let variant { return variant.contact }
+        return footwear?.contact(for: mode == .reference ? .waterHeels : footwearMode)
     }
 
     func configureFootwear(_ asset: CharacterFootwearAsset) throws {
@@ -102,10 +161,17 @@ final class CharacterIdleMotion {
             referenceWeights: rig.referenceFaceWeights, referenceMaterials: rig.referenceMaterials)
         let replacement = CharacterFaceMotion(binding: binding)
         face?.restoreReference()
+        faceChannels = profile.channels
         face = replacement
         faceMessage = nil
         if mode == .reference { replacement.restoreReference() }
         else { try replacement.present(influence: 1) }
+    }
+
+    func presentFace() {
+        do { try face?.present(influence: 1) }
+        catch { reportFaceUnavailable(error) }
+        variant?.presentFace(face?.sample)
     }
 
     func reportFaceUnavailable(_ error: Error) {
@@ -150,7 +216,7 @@ final class CharacterIdleMotion {
         try pose.validate()
         self.character = character
         modelSHA256 = pose.modelSHA256
-        rigs = try Self.skinnedModels(in: character).map { try Rig(model: $0, character: character, pose: pose) }
+        rigs = try CharacterAsset.skinnedModels(in: character).map { try Rig(model: $0, character: character, pose: pose) }
         guard !rigs.isEmpty else { throw CharacterIdleError.missingSkeleton }
         do {
             guard rigs.count == 1 else { throw CharacterOutfitBinding.BindingError.missingModel }
@@ -174,6 +240,7 @@ final class CharacterIdleMotion {
     }
 
     func pause() {
+        cancelWardrobeRequest()
         playback.pause()
         mode = playback.mode
     }
@@ -189,6 +256,9 @@ final class CharacterIdleMotion {
     }
 
     func showReference() {
+        cancelWardrobeRequest()
+        variant?.root.isEnabled = false
+        if variant != nil { rigs[0].model.isEnabled = true }
         playback.showReference()
         attention.reset()
         hairPhysics?.invalidate()
@@ -205,6 +275,10 @@ final class CharacterIdleMotion {
     }
 
     func showNatural() {
+        if let variant {
+            rigs[0].model.isEnabled = false
+            variant.root.isEnabled = true
+        }
         playback.showNatural()
         attention.reset()
         hairPhysics?.invalidate()
@@ -214,6 +288,8 @@ final class CharacterIdleMotion {
     }
 
     private func applyPose(deltaTime: TimeInterval = 0) {
+        do { try face?.advance(by: deltaTime, influence: 1) }
+        catch { reportFaceUnavailable(error) }
         let weight = playback.naturalPoseWeight
         let breath = playback.breath * weight
         let sway = playback.sway * weight
@@ -255,22 +331,14 @@ final class CharacterIdleMotion {
                 } catch { reportHairPhysicsUnavailable(error) }
             }
             rig.model.jointTransforms = transforms
+            variant?.present(transforms, face: face?.sample)
         }
-        // Facial weights and cover visibility share playback gating, while the
-        // skeleton remains under the single joint-transform writer above.
-        do { try face?.advance(by: deltaTime, influence: 1) }
-        catch { reportFaceUnavailable(error) }
     }
 
     private static func rotate(_ transform: inout Transform, degrees: Float, axis: SIMD3<Float>) {
         transform.rotation = simd_normalize(
             transform.rotation * simd_quatf(angle: degrees * .pi / 180, axis: axis)
         )
-    }
-
-    private static func skinnedModels(in entity: Entity) -> [ModelEntity] {
-        let own = (entity as? ModelEntity).map { $0.jointNames.isEmpty ? [] : [$0] } ?? []
-        return own + entity.children.flatMap { skinnedModels(in: $0) }
     }
 
     @MainActor

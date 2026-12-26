@@ -106,6 +106,11 @@ enum CharacterAsset {
         return motion
     }
 
+    static func skinnedModels(in entity: Entity) -> [ModelEntity] {
+        let own = (entity as? ModelEntity).map { $0.jointNames.isEmpty ? [] : [$0] } ?? []
+        return own + entity.children.flatMap { skinnedModels(in: $0) }
+    }
+
     static func resourceURL(_ name: String, extension fileExtension: String, in bundle: Bundle) -> URL? {
         bundle.url(forResource: name, withExtension: fileExtension, subdirectory: "Characters")
             ?? bundle.url(forResource: name, withExtension: fileExtension, subdirectory: "Resources/Characters")

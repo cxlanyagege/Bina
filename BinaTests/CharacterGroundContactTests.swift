@@ -113,7 +113,7 @@ struct FootGeometry {
         var parts: [Part] = []
         for mesh in component.mesh.contents.models {
             for part in mesh.parts {
-                if ["CharacterMaterial_19", "CharacterMaterial_00", "CharacterMaterial_14"].contains(
+                if ["CharacterMaterial_19", "CharacterMaterial_00", "CharacterMaterial_14", "Base_Clean_Body", "Refined_Body"].contains(
                     component.materials[part.materialIndex].name)
                 {
                     let positions = part.positions.elements
@@ -149,7 +149,7 @@ struct FootGeometry {
 }
 
 @MainActor
-private final class GroundTestStore: PlacementPersisting {
+final class GroundTestStore: PlacementPersisting {
     let placement: SavedPlacement
     var saveCount = 0
     init(_ placement: SavedPlacement) { self.placement = placement }

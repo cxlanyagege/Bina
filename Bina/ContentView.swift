@@ -81,42 +81,7 @@ struct ContentView: View {
                         valueSlider("身高", value: $prototype.characterHeight, range: 0.4...1.9, unit: "米")
                         valueSlider("朝向调整", value: $prototype.headingDegrees, range: -180...180, unit: "度", step: 5)
                         if let motion = prototype.characterIdle {
-                            Picker("服装", selection: Binding(
-                                get: { motion.outfit },
-                                set: { motion.setOutfit($0) }
-                            )) {
-                                Text("原装").tag(CharacterOutfit.original)
-                                Text("轻装").tag(CharacterOutfit.light)
-                                Text("简装").tag(CharacterOutfit.simple)
-                            }
-                            .pickerStyle(.segmented)
-                            .disabled(!motion.canChangeOutfit)
-                            .accessibilityIdentifier("character.outfit")
-                            if let message = motion.outfitMessage {
-                                Text(message).font(.callout).foregroundStyle(.orange)
-                            }
-                            Picker("足部形态", selection: Binding(
-                                get: { motion.footwearMode },
-                                set: { prototype.setFootwearMode($0) }
-                            )) {
-                                Text("水球高跟").tag(CharacterFootwearMode.waterHeels)
-                                Text("裸足").tag(CharacterFootwearMode.barefoot)
-                            }
-                            .pickerStyle(.segmented)
-                            .disabled(!prototype.canChangeFootwear)
-                            .accessibilityIdentifier("character.footwear")
-                            if let message = motion.footwearMessage {
-                                Text(message).font(.callout).foregroundStyle(.orange)
-                            } else if motion.mode == .reference {
-                                Text("参考姿势显示原装和水球高跟，恢复自然待机后沿用之前的选择。")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else if motion.mode == .paused {
-                                Text("继续待机后可切换服装和足部形态。")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            } else {
-                                Text("地板放置时，切换形态会保持落点并重新贴合脚底。")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
+                            CharacterWardrobeControls(prototype: prototype, motion: motion)
                         }
                     }
                 }
@@ -164,7 +129,8 @@ struct ContentView: View {
                 }
                 GroupBox("面部与眼部状态") {
                     if let motion = prototype.characterIdle, let face = motion.face {
-                        CharacterFaceControls(face: face, isPlaying: motion.mode == .playing)
+                        CharacterFaceControls(face: face, isPlaying: motion.mode == .playing,
+                                              hasEyeCover: motion.wardrobe == .original || motion.mode == .reference)
                     } else {
                         Text(prototype.characterIdle?.faceMessage ?? "面部控制尚未就绪。")
                             .font(.callout).foregroundStyle(.secondary)

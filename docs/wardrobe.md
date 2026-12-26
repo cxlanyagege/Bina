@@ -1,18 +1,33 @@
 # Columbina wardrobe
 
-Proposed on 2026-12-26 for the visionOS companion. Bina currently supports Original, Light, and Simple on one character asset. Custom garments and the unclothed body remain design proposals. The body studies have been evaluated in Blender only.
+The visionOS appearance panel supports three categories and five looks. The app starts with Original and remembers the selection during the current app session, including immersive re-entry.
 
 ## Outfit categories
 
-Let the user choose an outfit. Each selection determines the body mesh, skin materials, visible garments, and compatible accessories.
-
-| Category | Choices | Recommended asset |
+| Category | Choices | Local asset |
 | --- | --- | --- |
-| Original outfits | Original, Light, Simple | Keep the current `Columbina.usdz` derived from the supplied model. |
-| Other outfits | Pajamas, a school uniform (JK), a suit, and future garments | Use the Phase 02 base mesh with clean skin or the original ribbon pattern, depending on the garment. |
-| Unclothed | No garments | Use the Phase 05 refined body with clean skin and the original face, hair, and head ornaments. |
+| Original outfits | Original, Light, Simple | `Columbina.usdz` with independent water heels or barefoot and eye cover controls |
+| Other outfits | Moonlight pajamas | `ColumbinaPajamas.usdz` from the Phase 08 clean body and fitted garment |
+| Unclothed | Refined body | `ColumbinaRefined.usdz` from Phase 07 |
 
-Keep eye cover, head ornaments, and footwear independently selectable where the outfit supports them. The current app already separates eye cover and foot form from outfit selection. Independent head ornament selection is proposed.
+Both additional looks include the original face, hair and ornaments. Both use a calibrated barefoot stance and have no eye cover. Their eye control selects closed or open lids. The current eye intent carries across categories. Returning to the original model restores its cover when the eyes are set to closed, along with the previous clothing layers and foot form.
+
+## Prepare local resources
+
+Start with the [local character resources](characters/columbina-model.md) and the completed studies in `LocalAssets/Columbina/`. The script expects the Phase 06 wardrobe manifest, the Phase 07 USDZ and pose samples, and the Phase 08 packed Blender file and inspection record. Run from the repository root using Blender 5.3.1 with its USD Python bindings.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --disable-autoexec --python-exit-code 1 --python scripts/prepare-columbina-wardrobe.py
+usdchecker --arkit Bina/Resources/Characters/ColumbinaPajamas.usdz
+usdchecker --arkit Bina/Resources/Characters/ColumbinaRefined.usdz
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --disable-autoexec --python-exit-code 1 --python scripts/tests/test_prepare_columbina_wardrobe.py
+```
+
+The preparation script checks input hashes, compares the Phase 08 joint order, bind transforms and frame 1 pose with Phase 07, and exports the fitted garment with its packed textures. It bakes hair and collar clearance, preserves 60 facial targets and converts four sleeve corrections to the same release and lift convention as the refined shoulders. The studio and motion tests stay in Blender. The script copies the verified refined USDZ unchanged and writes `ColumbinaWardrobe.json` alongside both packages in `Bina/Resources/Characters/`. The visionOS target bundles all three generated files. Keep these files local and regenerate them together after revalidating authoring changes.
+
+The Blender tests compare topology, UVs, material coverage and facial targets with the source. They also check the packaged skin weights and sleeve corrections against 13 frames of the fitted action with a 0.01 mm tolerance.
 
 ## Why keep the current asset for original outfits?
 
@@ -27,9 +42,9 @@ Keep eye cover, head ornaments, and footwear independently selectable where the 
 
 The completed torso offers little visible benefit while the dress stays on. Keep the existing export for these three choices. Revisit the decision if a new variation exposes the torso or a shared replacement passes the same appearance and motion checks. Intersection counts measure triangle pairs, including contacts hidden under clothing. Check visible clipping separately.
 
-## Other outfits
+## Garment studies
 
-The Phase 02 fitted and clean-skin bodies each have 5,324 vertices and 10,338 faces. Their vertex positions, topology, UVs, and joint weights match. The fitted version uses three material slots and the clean version uses two. Align the face assignments and texture layouts before sharing one mesh between the two looks. Switching the skin pattern is separate from hiding the original outfit's ribbon geometry.
+The Phase 02 fitted and clean-skin bodies each have 5,324 vertices and 10,338 faces. Their vertex positions, topology, UVs, and joint weights match. The fitted version uses three material slots and the clean version uses two. Phase 06 unified the material layout for the two skin options. Switching the skin pattern is separate from hiding the original outfit's ribbon geometry.
 
 | Candidate | Suggested skin and footwear | Fit checks |
 | --- | --- | --- |
@@ -37,7 +52,7 @@ The Phase 02 fitted and clean-skin bodies each have 5,324 vertices and 10,338 fa
 | School uniform (JK) | Clean or ribbon-patterned skin, uniform shoes | Pleated skirt, socks, and transitions at the shoes |
 | Suit | Clean skin, dress shoes or heels | Shoulders, jacket overlap, and trouser legs |
 
-Start with pajamas to exercise a new garment and the existing barefoot option. Uniform shoes and dress shoes would need their own assets and contact calibration. For each garment, identify body regions that remain fully covered throughout its supported poses. Hide only those regions and check that no gaps appear at openings as the character moves.
+Phase 08 fitted the pajamas on the clean body with a 185-frame Blender action. The school uniform and suit remain future options. Uniform shoes and dress shoes would need their own assets and contact calibration. For each garment, identify body regions that remain fully covered throughout its supported poses. Hide only those regions and check that no gaps appear at openings as the character moves.
 
 ## Refined body
 
@@ -45,17 +60,20 @@ Phase 03 introduced the higher-density mesh and seven body shape controls. Phase
 
 With both arms lowered at frame 1, the minimum shoulder triangle area improved from 21.8% to 77.3% of rest area. Across 137 sampled Blender frames, peak stretch reached 149.7% at frame 89. The sample excludes overhead reaches and simulated hair motion. Use these poses as references when checking the exported shape targets and reproducing the corrective weights in RealityKit.
 
-The refined body has 49,246 vertices, about 9.25 times the base body's vertex count. Measure actual rendering and memory costs on the headset. Check the [barefoot stance and sole contact](footwear.md) separately because the Blender study retained the original foot pose.
+The refined body has 49,246 vertices, about 9.25 times the base body's vertex count. Measure actual rendering and memory costs on the headset. Phase 07 calibrated the ankle and forefoot independently of the [original footwear layer](footwear.md).
 
 ## Switching behavior
 
-- Within the original category, retain the existing material switch and [playback rules](spatial-prototype.md). Pause and reference mode disable switching. Reference shows Original and resuming natural playback restores the selection.
-- Across assets, reuse joint names, motion definitions, facial controls, and interaction logic where compatible. [CharacterAsset](../Bina/Spatial/CharacterAsset.swift) currently loads a single USDZ. Idle, face, hair physics, and footwear configurations are tied to the model digest. Prepare and validate each asset with its matching resources before changing the visible character.
-- Preserve the anchor, position, heading, user-selected height, idle phase, gaze, and expression. Recalculate sole contact for the target footwear. Verify that different garment bounds do not shift or rescale the character.
-- If preparation fails, keep the current character and selection visible. Report the unavailable choice and allow another selection. Test repeated changes and interrupted loads for stale results.
+[CharacterIdleMotion](../Bina/Character/CharacterIdleMotion.swift) retains the original import as the motion source. [CharacterWardrobeBinding](../Bina/Character/CharacterWardrobe.swift) checks the selected package digest against the source pairing, imports it through RealityKit and validates the ordered joints, skin material and shape channels. The source profiles stay bound to the original. The active second import receives the same pose including attention and hair motion, with its four calibrated foot transforms and shoulder or sleeve corrections. It also receives the current semantic facial sample, including speech.
+
+The current character remains visible while loading. Only the latest valid request can commit. A failed request leaves the selection unchanged and the same option can be retried. Returning to the original releases the additional import. Pause and reference comparison invalidate pending requests and disable switching. Reference temporarily shows Original with water heels. Natural playback restores the selection.
+
+Changing categories keeps the presentation parent, world anchor, heading, user scale and idle phase. The app measures each imported sole band before attachment and cancels an unconfirmed floor preview when the category changes. Switching layers on the original leaves the contact point and preview intact. Bare feet lower the head relative to water heels at the same scale.
+
+Run `CharacterWardrobeTests` and `CharacterOutfitTests` on a visionOS simulator with the local packages present. Check the test report for skipped resource tests. On the headset, inspect the shirt collar, hair, sleeves, eye states and sole contact during repeated switches, speech and head turns. The Blender fit study did not include runtime hair simulation.
 
 ## Evidence and next steps
 
-The local study records are under `LocalAssets/Columbina/`. Compare `body-study-02/Fit-Review.md`, the `body-study-02-clean-skin/` project, and `body-study-05/Rig-review.md`. Keep source files, derived meshes, textures, and renders local. The [supplied notice](characters/columbina-model.md#supplied-notice) limits modifications and prohibits redistribution and adult-only works. This proposal records no permission for additional uses.
+The local study records are under `LocalAssets/Columbina/`. Compare `body-study-02/Fit-Review.md`, the `body-study-02-clean-skin/` project, and `body-study-05/Rig-review.md`. Keep source files, derived meshes, textures, and renders local. The [supplied notice](characters/columbina-model.md#supplied-notice) limits modifications and prohibits redistribution and adult-only works. Packaging for a local build grants no additional permissions.
 
-See the [Phase 06–10 plan](milestones.md#columbina-wardrobe) for the proposed implementation order and acceptance checks.
+See the [Phase 06–10 plan](milestones.md#columbina-wardrobe) for the remaining device checks.

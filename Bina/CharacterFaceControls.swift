@@ -3,12 +3,13 @@ import SwiftUI
 struct CharacterFaceControls: View {
     @Bindable var face: CharacterFaceMotion
     let isPlaying: Bool
+    let hasEyeCover: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Picker("眼部状态", selection: $face.eyeState) {
-                Text("眼罩 · 闭眼").tag(CharacterFacePlayback.EyeState.coveredClosed)
-                Text("无眼罩 · 睁眼").tag(CharacterFacePlayback.EyeState.uncoveredOpen)
+                Text(hasEyeCover ? "眼罩 · 闭眼" : "闭眼").tag(CharacterFacePlayback.EyeState.coveredClosed)
+                Text(hasEyeCover ? "无眼罩 · 睁眼" : "睁眼").tag(CharacterFacePlayback.EyeState.uncoveredOpen)
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("character.eyeState")
@@ -34,7 +35,7 @@ struct CharacterFaceControls: View {
                     .disabled(face.eyeState != .uncoveredOpen)
                 Button("还原面部设置") { face.resetPreview() }
             }
-            Text("眼罩状态保持闭眼；无眼罩状态自然眨眼。表情可跟随对话，关闭后可手动预览；口型为手动预览。暂停会冻结面部，参考姿势显示原模型。")
+            Text("睁眼时可自然眨眼。表情可跟随对话，关闭后可手动预览；口型为手动预览。暂停会冻结面部，参考姿势显示原模型。")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .disabled(!isPlaying)

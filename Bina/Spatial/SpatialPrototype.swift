@@ -98,7 +98,7 @@ final class SpatialPrototype {
         let value = canPresentSpeech ? presentation : .init()
         face.setConversationCue(value.cue, mouth: value.mouth, expression: value.expression)
         guard motion.mode == .playing else { return }
-        do { try face.present(influence: 1) } catch { motion.reportFaceUnavailable(error) }
+        motion.presentFace()
     }
     var isTransitioning: Bool { spaceState == .opening || spaceState == .closing }
     var canPlace: Bool {
@@ -222,6 +222,16 @@ final class SpatialPrototype {
         guard let characterIdle else { return }
         if characterIdle.mode == .reference { characterIdle.showNatural() }
         else { characterIdle.showReference() }
+        floorPlacement.cancelPreview()
+        updateAppearance()
+    }
+
+    func setWardrobe(_ choice: CharacterWardrobe) async {
+        guard !isBusy, let motion = characterIdle else { return }
+        let changed = await motion.setWardrobe(choice) {
+            !self.isBusy && self.characterIdle === motion
+        }
+        guard changed else { return }
         floorPlacement.cancelPreview()
         updateAppearance()
     }
@@ -711,7 +721,8 @@ final class SpatialPrototype {
         if savedPlacement?.alignment == .soleContact, let groundContact {
             character.position = groundContact.correction(scale: Float(characterHeight)/CharacterAsset.referenceHeight,
                                                          heading: Float(headingDegrees * .pi/180))
-        } else if let groundContact, let original = characterIdle?.footwear?.contact(for: .waterHeels) {
+        } else if let groundContact,
+                  let original = characterIdle?.footwear?.contact(for: .waterHeels) ?? fallbackGroundContact {
             // Preserve the legacy water-heel origin while keeping its contact point through
             // an explicit footwear change. Loading the default appearance still yields zero.
             let scale = Float(characterHeight)/CharacterAsset.referenceHeight

@@ -102,3 +102,8 @@ __pycache__/
 *.swp
 *.swo
 *~
+
+# Locally prepared wardrobe assets and their source pairing.
+Bina/Resources/Characters/ColumbinaPajamas.usdz
+Bina/Resources/Characters/ColumbinaRefined.usdz
+Bina/Resources/Characters/ColumbinaWardrobe.json

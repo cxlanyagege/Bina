@@ -19,15 +19,11 @@ nonisolated struct CharacterGroundContact: Equatable {
 
     /// Measure before attachment and before motion changes the imported pose.
     @MainActor static func measure(
-        in character: Entity, footwear: CharacterFootwearMode = .waterHeels
+        in character: Entity, footwear: CharacterFootwearMode = .waterHeels,
+        skinMaterial: String = "CharacterMaterial_00"
     ) throws -> CharacterGroundContact {
         guard character.parent == nil else { throw CharacterGroundContactError.invalidGeometry }
-        var models: [ModelEntity] = []
-        func collect(_ entity: Entity) {
-            if let model = entity as? ModelEntity, !model.jointNames.isEmpty { models.append(model) }
-            for child in entity.children { collect(child) }
-        }
-        collect(character)
+        let models = CharacterAsset.skinnedModels(in: character)
         guard models.count == 1, let model = models.first, let component = model.model,
             let skeleton = component.mesh.contents.skeletons.first,
             skeleton.joints.count == model.jointTransforms.count
@@ -50,7 +46,7 @@ nonisolated struct CharacterGroundContact: Equatable {
             for part in mesh.parts {
                 guard component.materials.indices.contains(part.materialIndex) else { continue }
                 let name = component.materials[part.materialIndex].name
-                guard name == "CharacterMaterial_19" || name == "CharacterMaterial_00" else { continue }
+                guard name == "CharacterMaterial_19" || name == skinMaterial else { continue }
                 let positions = part.positions.elements
                 guard !positions.isEmpty, let influences = part.jointInfluences?.influences.elements,
                     influences.count % positions.count == 0
@@ -81,7 +77,9 @@ nonisolated struct CharacterGroundContact: Equatable {
                 }
             }
         }
-        guard let shoeBase = shoePoints.map(\.y).min() else { throw CharacterGroundContactError.invalidGeometry }
+        // Standalone barefoot assets have no heel material to anchor the skin band.
+        let base = footwear == .barefoot && shoePoints.isEmpty ? skinPoints : shoePoints
+        guard let shoeBase = base.map(\.y).min() else { throw CharacterGroundContactError.invalidGeometry }
         // The source's shoe material covers heel ornaments, while exposed toes use skin.
         // Include the lowest eight centimeters of skin to cover both complete feet.
         let footSkin = skinPoints.filter { $0.y <= shoeBase + 0.08 }
