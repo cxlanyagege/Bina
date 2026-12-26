@@ -1,6 +1,6 @@
 # Columbina wardrobe
 
-The visionOS appearance panel supports three categories and five looks. The app starts with Original and remembers the selection during the current app session, including immersive re-entry.
+Open the [Appearance window](spatial-prototype.md#character-and-space-controls) from the character tab and select Clothing to choose among three categories and five looks. The app starts with Original and remembers the selection during the current app session, including immersive re-entry.
 
 ## Outfit categories
 

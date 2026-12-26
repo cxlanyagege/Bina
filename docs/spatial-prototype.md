@@ -22,6 +22,33 @@ The user identifies Device Hub as the current developer GUI entry point, with th
 
 On 2026-10-31 the user updated Xcode and Simulator. Current local verification confirms Xcode 27.2 (27B52), XROS SDK 27.2, and visionOS Simulator 27.2 (24N120), UUID `1BEDF9CF-615D-4096-9C28-33AF40FEEFB4`. Earlier 27.0/27.1 evidence below remains historical. The previously reported `Developer/Applications/Device Hub.app` path is absent in this installation; discover the current developer GUI instead of reusing that path. The user-reported headset is also visionOS 27.2; its exact build remains unrecorded.
 
+## Character and space controls
+
+The character tab shows the current outfit and footwear, space status and placement controls. Choose Motion or Appearance beside the character name to open its movable window. Both start closed. Motion opens to the left of the main window and Appearance to the right when the main window is available. Repeated requests target the same window. Both can stay open alongside the immersive space.
+
+| Location | Controls |
+| --- | --- |
+| Motion | Pause or resume idle playback, look toward the user, hair physics and automatic dialogue expressions |
+| Appearance → Clothing | [Wardrobe category and outfit](wardrobe.md), plus footwear for original outfits |
+| Appearance → Body | Height, heading and shortcuts for 0°, 90° and 180° relative to placement |
+| Appearance → Face | Eye cover or eyelid state, natural blinking, manual expression and facial reset |
+| Character and Space → Developer Debug | Reference pose, hair chains and collision proxies, physics CPU timing, mouth shapes and blink preview |
+
+All windows share one character controller. Done closes only the selected window and keeps its settings for this app session. Pause freezes the pose. Changes to attention and hair physics take effect on resume. Turn off automatic dialogue expressions in Motion to select a manual expression in Appearance.
+
+Developer Debug starts collapsed. Collapsing it preserves the selected tests. A status indicator remains visible for reference pose, a selected physics overlay or a non-relaxed mouth preview. Return to natural playback from this section after inspecting the reference pose. The main window reports the visible outfit during reference comparison and keeps the previous summary while a replacement loads.
+
+## Temporary placement in visionOS Simulator
+
+The simulator build uses the tracked device pose for manual placement. The visionOS 27.3 simulator provides device poses but rejects world anchor creation and enumeration. Bina skips floor detection and world anchor operations in this mode. It leaves saved placement files untouched.
+
+1. Open the character and space tab, enter the immersive space and wait for tracking.
+2. Set the horizontal distance and the vertical offset below the headset. Face a clear area and choose temporary placement.
+3. Move the viewpoint. The character stays at the chosen scene coordinates. Adjust the sliders and place again to move the character. Switching outfits keeps the same scene position.
+4. Brief loss of tracking hides the character until tracking recovers. Exiting the space or restarting tracking clears the temporary placement. Place again after re-entry.
+
+The headset build continues to use world anchors for both manual and floor placement. Simulator checks cannot establish physical floor accuracy or anchor persistence.
+
 ## Run on Apple Vision Pro
 
 1. Record the headset system build and Xcode versions. The user reports visionOS 27.2; the project requires 27.2 or later following the 2026-11-03 deployment-policy decision.
@@ -31,14 +58,16 @@ On 2026-10-31 the user updated Xcode and Simulator. Current local verification c
 5. Select the character-and-space tab in the control window; the app initially shows conversation. Check model status and wait for successful loading; a failure offers retry and leaves the placeholder available for spatial checks.
 6. Use the enter-space button, allow the system world-sensing request for floor detection, and wait for tracking. Denied or unsupported plane sensing leaves manual-height placement available; no simulated floor is substituted.
 7. Select stand-on-floor, slowly inspect the real floor, and wait for stable-floor status. Face the desired direction, choose the horizontal distance, then preview. Inspect the green foot-range disk and confirm placement/save. If no suitable floor is found, adjust distance/direction or switch to manual height and choose the headset-to-feet offset before place-and-save.
-8. Adjust scale/yaw and compare water heels with barefoot in the appearance group. Grounded placements retain the same sole point. Scale, heading and footwear changes cancel an unconfirmed floor preview. Cycle through Original, Light and Simple with each foot form. Check the shoulders, ribbons, wrists, skirt and shadows from several angles. These layer changes preserve the preview and contact point. Switch to pajamas and the unclothed body, then return to the original outfits. Category changes cancel the preview and preserve the saved sole point.
-9. With attention enabled, move sideways, sit/stand, approach, and pass behind the character. Compare with attention disabled. Pause/resume and compare the reference pose with the natural stance. Inspect neck, hair, collar, feet, shoulders, sleeves, skirt/cloak, eyes, and transparency. Record deformation differences and any motion jump.
-10. In the facial group, compare covered/closed with uncovered/open. Inspect automatic and manual blinks, reverse an eye-state transition, preview neutral/smile/curiosity and mouth shapes, then check pause/reference/re-entry. Review both close facial views and conversational distance.
+8. Open Appearance. Adjust height and heading under Body and compare water heels with barefoot under Clothing. Grounded placements retain the same sole point. Scale, heading and footwear changes cancel an unconfirmed floor preview. Cycle through Original, Light and Simple with each foot form. Check the shoulders, ribbons, wrists, skirt and shadows from several angles. These layer changes preserve the preview and contact point. Switch to pajamas and the unclothed body, then return to the original outfits. Category changes cancel the preview and preserve the saved sole point.
+9. Open Motion. With attention enabled, move sideways, sit/stand, approach, and pass behind the character. Compare with attention disabled. Pause and resume playback. Expand Developer Debug in the main window to compare the reference pose with the natural stance. Inspect neck, hair, collar, feet, shoulders, sleeves, skirt/cloak, eyes, and transparency. Record deformation differences and any motion jump.
+10. In the Face section of Appearance, compare covered/closed with uncovered/open. Inspect automatic blinking and reverse an eye-state transition. Disable dialogue expressions in Motion and check manual expressions in Appearance. Test blink and mouth previews in Developer Debug, then check pause, reference and re-entry. Review both close facial views and conversational distance.
 11. Exit and reenter, then relaunch in the same room. Observe whether the saved anchor returns and idle updates restart while preserving the selected in-process pause/reference mode. If the anchor is unavailable, wait at the original location or explicitly place again.
 
 The interface is in Simplified Chinese. The control names below describe their meaning in English.
 
 ## Controls and placement semantics
+
+The placement and persistence controls below describe the headset build. Simulator uses the temporary workflow above.
 
 | Control | Behavior |
 | --- | --- |

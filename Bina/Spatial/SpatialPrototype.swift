@@ -29,7 +29,9 @@ final class SpatialPrototype {
     private(set) var characterIdle: CharacterIdleMotion?
     private(set) var characterIdleMessage: String?
     let floorPlacement = FloorPlacement()
-    var placementMode = PlacementMode.floor { didSet { floorPlacement.cancelPreview() } }
+    private(set) var hasTemporaryPlacement = false
+    var usesTemporaryPlacement: Bool { store == nil }
+    var placementMode: PlacementMode { didSet { floorPlacement.cancelPreview() } }
     var placementDistance = 2.0 { didSet { floorPlacement.cancelPreview() } }
     var feetBelowHead = 1.4
     var characterHeight = 1.6 { didSet { updateAppearance(); floorPlacement.cancelPreview() } }
@@ -44,14 +46,14 @@ final class SpatialPrototype {
     private var groundContact: CharacterGroundContact? {
         characterIdle?.footwearGroundContact ?? fallbackGroundContact
     }
-    @ObservationIgnored private let store: any PlacementPersisting
+    @ObservationIgnored private let store: (any PlacementPersisting)?
     @ObservationIgnored private let logger = Logger(subsystem: "Bina", category: "SpatialPrototype")
     @ObservationIgnored private var session: ARKitSession?
     @ObservationIgnored private var provider: WorldTrackingProvider?
     @ObservationIgnored private var generation: UUID?
     @ObservationIgnored private var anchors: [UUID: WorldAnchor] = [:]
     @ObservationIgnored private var pendingAnchorID: UUID?
-    @ObservationIgnored private var isSceneActive = true
+    private var isSceneActive = true
     @ObservationIgnored private var anchorTask: Task<Void, Never>?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var deviceTask: Task<Void, Never>?
@@ -64,8 +66,19 @@ final class SpatialPrototype {
     @ObservationIgnored private var characterLoadToken: UUID?
     @ObservationIgnored private var motionUpdateToken: UUID?
 
-    init(store: (any PlacementPersisting)? = nil) {
-        self.store = store ?? FilePlacementStore()
+    convenience init() {
+        // Simulator provides device poses but cannot add or enumerate world anchors.
+        #if targetEnvironment(simulator)
+        self.init(store: nil)
+        #else
+        self.init(store: FilePlacementStore())
+        #endif
+    }
+
+    /// A session without an anchor store keeps its placement in the scene only.
+    init(store: (any PlacementPersisting)?) {
+        self.store = store
+        placementMode = store == nil ? .manualHeight : .floor
         character.addChild(PlaceholderCharacter.make())
         speechEmitter.name = "ColumbinaSpeechEmitter"
         speechEmitter.position = [0, 1.42, -0.11]
@@ -74,7 +87,7 @@ final class SpatialPrototype {
         contentEntity.addChild(character)
         contentEntity.isEnabled = false
         do {
-            savedPlacement = try self.store.load()
+            savedPlacement = try store?.load()
         } catch {
             storageNeedsReset = true
             message = "无法读取保存的位置。原记录已保留；可选择忘记位置后重新放置。"
@@ -109,11 +122,11 @@ final class SpatialPrototype {
         spaceState == .open && trackingState == .failed && !isBusy
     }
     var canPreviewFloor: Bool {
-        canPlace && placementMode == .floor && groundContact != nil
+        !usesTemporaryPlacement && canPlace && placementMode == .floor && groundContact != nil
             && floorPlacement.availability == .running && floorPlacement.stableSurfaceCount > 0
     }
     var canConfirmFloor: Bool {
-        guard canPlace, placementMode == .floor, let preview = floorPlacement.preview,
+        guard !usesTemporaryPlacement, canPlace, placementMode == .floor, let preview = floorPlacement.preview,
               let settings = floorSettings else { return false }
         return floorPlacement.canConfirm(id: preview.id, settings: settings, now: ProcessInfo.processInfo.systemUptime)
     }
@@ -208,7 +221,7 @@ final class SpatialPrototype {
         case .reference: return "参考姿势：原始模型姿势。"
         case .paused: return "待机已暂停，保持当前姿势。"
         case .playing:
-            return contentEntity.isEnabled ? "自然站姿与轻微待机动作正在播放。" : "自然待机已就绪，角色显示后继续播放。"
+            return shouldShowCharacter ? "正在自然待机" : "待机已就绪，角色显示后开始播放。"
         }
     }
 
@@ -286,6 +299,9 @@ final class SpatialPrototype {
     }
 
     var placementDescription: String {
+        if usesTemporaryPlacement {
+            return hasTemporaryPlacement ? "已临时放置，退出空间后清除位置。" : "模拟器仅支持手动高度，位置仅在本次空间内有效。"
+        }
         if storageNeedsReset { return "位置记录需要处理，尚未覆盖原文件。" }
         guard savedPlacement != nil else { return "尚未保存位置。进入空间后可在面前放置替身。" }
         if spaceState == .closed { return "已有保存的位置，下次进入时会尝试恢复。" }
@@ -356,10 +372,12 @@ final class SpatialPrototype {
         trackingState = .starting
         restorationTimedOut = false
 
-        anchorTask = Task { [weak self] in
-            for await update in provider.anchorUpdates {
-                guard !Task.isCancelled, let self, self.generation == token else { return }
-                self.receive(update)
+        if !usesTemporaryPlacement {
+            anchorTask = Task { [weak self] in
+                for await update in provider.anchorUpdates {
+                    guard !Task.isCancelled, let self, self.generation == token else { return }
+                    self.receive(update)
+                }
             }
         }
         eventTask = Task { [weak self] in
@@ -376,8 +394,16 @@ final class SpatialPrototype {
         }
 
         let planes: PlaneDetectionProvider?
-        if includeFloorDetection { planes = await floorDetection.prepare(session: session, token: token) }
-        else { floorDetection.startUnavailable(token: token); planes = nil }
+        if usesTemporaryPlacement {
+            floorPlacement.beginRun(token)
+            floorPlacement.setAvailability(.unsupported, token: token)
+            planes = nil
+        } else if includeFloorDetection {
+            planes = await floorDetection.prepare(session: session, token: token)
+        } else {
+            floorDetection.startUnavailable(token: token)
+            planes = nil
+        }
         guard generation == token, !Task.isCancelled else { return }
         do {
             var providers: [any DataProvider] = [provider]
@@ -428,6 +454,11 @@ final class SpatialPrototype {
 
     func placeInFront() async {
         guard canPlace, let device = currentDeviceTransform() else { return }
+        await placeInFront(of: device)
+    }
+
+    func placeInFront(of device: simd_float4x4) async {
+        guard canPlace else { return }
         guard let transform = PlacementGeometry.transform(
             inFrontOf: device,
             distance: Float(placementDistance),
@@ -437,7 +468,15 @@ final class SpatialPrototype {
             return
         }
         floorPlacement.cancelPreview()
-        await commitPlacement(transform: transform, floorPreview: nil)
+        if usesTemporaryPlacement {
+            // Capture the pose once. Subsequent head motion must not move the character.
+            contentEntity.transform = Transform(matrix: transform)
+            hasTemporaryPlacement = true
+            message = nil
+            updateVisibility()
+        } else {
+            await commitPlacement(transform: transform, floorPreview: nil)
+        }
     }
 
     private func currentDeviceTransform() -> simd_float4x4? {
@@ -453,7 +492,7 @@ final class SpatialPrototype {
     }
 
     private func commitPlacement(transform: simd_float4x4, floorPreview: FloorPlacementPreview?) async {
-        guard canPlace, let provider, let token = generation else { return }
+        guard canPlace, let store, let provider, let token = generation else { return }
         isBusy = true
         message = nil
         let anchor = WorldAnchor(originFromAnchorTransform: transform)
@@ -516,7 +555,7 @@ final class SpatialPrototype {
     }
 
     func forgetPlacement() async {
-        guard !isBusy, !isTransitioning else { return }
+        guard let store, !isBusy, !isTransitioning else { return }
         isBusy = true
         let token = generation
         defer { if generation == token { isBusy = false } }
@@ -558,6 +597,10 @@ final class SpatialPrototype {
         provider = nil
         anchors.removeAll()
         pendingAnchorID = nil
+        if hasTemporaryPlacement {
+            hasTemporaryPlacement = false
+            contentEntity.transform = Transform()
+        }
         deviceIsTracked = false
         anchorIsTracked = false
         isBusy = false
@@ -605,7 +648,7 @@ final class SpatialPrototype {
         }
         if let error {
             trackingState = .failed
-            message = "空间定位遇到问题，请重试定位。保存的位置仍然保留。"
+            message = usesTemporaryPlacement ? "空间定位遇到问题，请重试定位。" : "空间定位遇到问题，请重试定位。保存的位置仍然保留。"
             logger.error("ARKit provider failed: \(String(describing: error), privacy: .private)")
         }
         if trackingState != .running {
@@ -615,21 +658,27 @@ final class SpatialPrototype {
         updateVisibility()
     }
 
+    func receiveDeviceTracking(isTracked: Bool) {
+        let wasTracked = deviceIsTracked
+        deviceIsTracked = isSceneActive && trackingState == .running && isTracked
+        if wasTracked && !deviceIsTracked { invalidateAnchors() }
+        updateVisibility()
+    }
+
     private func startDeviceUpdates(provider: WorldTrackingProvider, token: UUID) {
         deviceTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, self.generation == token else { return }
                 let wasTracked = self.deviceIsTracked
-                self.deviceIsTracked = self.isSceneActive && self.trackingState == .running
-                    && provider.queryDeviceAnchor(atTimestamp: CACurrentMediaTime())?.isTracked == true
-                if wasTracked && !self.deviceIsTracked { self.invalidateAnchors() }
                 let now = CACurrentMediaTime()
-                if self.deviceIsTracked, (!wasTracked || (self.hasSavedPlacement && !self.anchorIsTracked)),
+                self.receiveDeviceTracking(isTracked: self.isSceneActive && self.trackingState == .running
+                    && provider.queryDeviceAnchor(atTimestamp: now)?.isTracked == true)
+                if !self.usesTemporaryPlacement, self.deviceIsTracked,
+                   (!wasTracked || (self.hasSavedPlacement && !self.anchorIsTracked)),
                    now - self.lastAnchorRefresh >= 0.5 {
                     self.lastAnchorRefresh = now
                     await self.refreshAnchors(provider: provider, token: token)
                 }
-                self.updateVisibility()
                 self.floorDetection.refresh(now: now, token: token)
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
@@ -703,9 +752,15 @@ final class SpatialPrototype {
         }
     }
 
+    // Read observable placement state so an open Motion window follows tracking changes.
+    private var shouldShowCharacter: Bool {
+        let positioned = usesTemporaryPlacement ? hasTemporaryPlacement : anchorIsTracked
+        return spaceState == .open && isSceneActive
+            && trackingState == .running && deviceIsTracked && positioned
+    }
+
     private func updateVisibility() {
-        contentEntity.isEnabled = spaceState == .open && isSceneActive
-            && trackingState == .running && deviceIsTracked && anchorIsTracked
+        contentEntity.isEnabled = shouldShowCharacter
         if !contentEntity.isEnabled { characterIdle?.invalidateAttentionTarget() }
         if let token = generation {
             floorDetection.setTrackingAvailable(spaceState == .open && isSceneActive

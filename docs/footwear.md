@@ -4,7 +4,7 @@ Status: water heels and a calibrated barefoot stance are implemented. The 2026-1
 
 ## Forms and controls
 
-The character appearance group offers two forms:
+Under Clothing in the Appearance window, original outfits offer two foot forms. The other wardrobe categories use their own calibrated barefoot stance.
 
 | Form | Presentation | Ground contact |
 | --- | --- | --- |

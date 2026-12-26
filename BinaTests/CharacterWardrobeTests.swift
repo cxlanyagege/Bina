@@ -23,12 +23,14 @@ final class CharacterWardrobeTests: XCTestCase {
         await prototype.loadCharacter()
         let motion = try XCTUnwrap(prototype.characterIdle)
         let original = try XCTUnwrap(CharacterAsset.skinnedModels(in: prototype.contentEntity).first)
+        XCTAssertEqual(motion.appearanceDescription, "原装 · 水球高跟")
         let face = try XCTUnwrap(motion.face)
         let parent = prototype.speechEmitter.parent
         prototype.characterHeight = 1.85
         prototype.headingDegrees = 57
         motion.setOutfit(.simple)
         prototype.setFootwearMode(.barefoot)
+        XCTAssertEqual(motion.appearanceDescription, "简装 · 裸足")
         face.eyeState = .uncoveredOpen
         face.mouthPose = .open
         face.automaticBlink = false
@@ -39,6 +41,8 @@ final class CharacterWardrobeTests: XCTestCase {
             let sample = face.sample
             await prototype.setWardrobe(choice)
             XCTAssertEqual(motion.wardrobe, choice, motion.wardrobeMessage ?? "")
+            let description = choice == .pajamas ? "月夜睡衣 · 裸足" : "全裸 · 裸足"
+            XCTAssertEqual(motion.appearanceDescription, description)
             XCTAssertNil(motion.pendingWardrobe)
             XCTAssertFalse(motion.canChangeFootwear)
             XCTAssertFalse(motion.canChangeOutfit)
@@ -64,11 +68,13 @@ final class CharacterWardrobeTests: XCTestCase {
             await prototype.setWardrobe(.original)
             XCTAssertEqual(motion.wardrobe, choice)
             prototype.toggleReferencePose()
+            XCTAssertEqual(motion.appearanceDescription, "参考姿势 · 原装 · 水球高跟")
             XCTAssertTrue(original.isEnabled)
             XCTAssertEqual(motion.footwearGroundContact, motion.footwear?.contact(for: .waterHeels))
             await prototype.setWardrobe(.original)
             XCTAssertEqual(motion.wardrobe, choice)
             prototype.toggleReferencePose()
+            XCTAssertEqual(motion.appearanceDescription, description)
             XCTAssertFalse(original.isEnabled)
             XCTAssertEqual(try weight("Body_Release_Lower_L", on: active), 1, accuracy: 0.001)
             for _ in 0..<50 { motion.advance(by: 0.02, isVisible: true) }
@@ -80,6 +86,7 @@ final class CharacterWardrobeTests: XCTestCase {
         XCTAssertTrue(original.model?.mesh === originalMesh)
         XCTAssertEqual(motion.wardrobe, .original)
         XCTAssertEqual(motion.outfit, .simple)
+        XCTAssertEqual(motion.appearanceDescription, "简装 · 裸足")
         XCTAssertEqual(motion.footwearMode, .barefoot)
         XCTAssertEqual(prototype.characterHeight, 1.85)
         XCTAssertEqual(prototype.headingDegrees, 57)

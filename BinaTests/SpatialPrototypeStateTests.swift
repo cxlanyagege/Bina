@@ -2,10 +2,109 @@ import Foundation
 import ARKit
 import RealityKit
 import Testing
+import simd
 @testable import Bina
 
 @MainActor
 struct SpatialPrototypeStateTests {
+    @Test func defaultPlacementMatchesPlatformCapabilities() {
+        let prototype = SpatialPrototype()
+        #if targetEnvironment(simulator)
+        #expect(prototype.usesTemporaryPlacement)
+        #expect(prototype.placementMode == .manualHeight)
+        #expect(!prototype.hasSavedPlacement)
+        #else
+        #expect(!prototype.usesTemporaryPlacement)
+        #expect(prototype.placementMode == .floor)
+        #endif
+    }
+
+    @Test func temporaryPlacementCapturesTheDevicePoseOnlyOnRequest() async {
+        let prototype = SpatialPrototype(store: nil)
+        var device = FloorTestGeometry.device(height: 1.75)
+        await prototype.placeInFront(of: device)
+        #expect(!prototype.hasTemporaryPlacement)
+        startTrackedSpace(prototype)
+        #expect(prototype.canPlace)
+        #expect(!prototype.contentEntity.isEnabled)
+        #expect(!prototype.canPreviewFloor)
+        #expect(!prototype.canConfirmFloor)
+
+        prototype.feetBelowHead = 1.25
+        await prototype.placeInFront(of: device)
+        #expect(prototype.hasTemporaryPlacement)
+        #expect(prototype.contentEntity.isEnabled)
+        #expect(prototype.contentEntity.position == SIMD3<Float>(0, 0.5, -2))
+        #expect(!prototype.anchorIsTracked)
+        #expect(!prototype.hasSavedPlacement)
+        let initial = prototype.contentEntity.transform.matrix
+        prototype.placementDistance = 1.5
+        prototype.feetBelowHead = 1
+        prototype.characterHeight = 0.9
+        prototype.headingDegrees = 35
+        prototype.receiveDeviceTracking(isTracked: true)
+        #expect(prototype.contentEntity.transform.matrix == initial)
+
+        let vertical = simd_float4x4(simd_quatf(angle: .pi / 2, axis: [1, 0, 0]))
+        await prototype.placeInFront(of: vertical)
+        #expect(prototype.message != nil)
+        #expect(prototype.contentEntity.transform.matrix == initial)
+        device.columns.3.x = 1
+        await prototype.placeInFront(of: device)
+        #expect(prototype.message == nil)
+        #expect(prototype.contentEntity.position == SIMD3<Float>(1, 0.75, -1.5))
+        #expect(!prototype.hasSavedPlacement)
+    }
+
+    @Test func trackingRecoveryRetainsTemporaryPoseButReentryRequiresNewPlacement() async {
+        let prototype = SpatialPrototype(store: nil)
+        startTrackedSpace(prototype)
+        await prototype.placeInFront(of: FloorTestGeometry.device())
+        let pose = prototype.contentEntity.transform.matrix
+        prototype.receiveDeviceTracking(isTracked: false)
+        #expect(!prototype.contentEntity.isEnabled)
+        #expect(!prototype.canPlace)
+        await prototype.placeInFront(of: FloorTestGeometry.device(height: 2))
+        prototype.receiveDeviceTracking(isTracked: true)
+        #expect(prototype.contentEntity.isEnabled)
+        #expect(prototype.contentEntity.transform.matrix == pose)
+        prototype.setSceneActive(false)
+        #expect(!prototype.contentEntity.isEnabled)
+        prototype.setSceneActive(true)
+        #expect(!prototype.contentEntity.isEnabled)
+        prototype.receiveDeviceTracking(isTracked: true)
+        #expect(prototype.contentEntity.isEnabled)
+        #expect(prototype.beginClosing())
+        #expect(!prototype.contentEntity.isEnabled)
+        prototype.spaceDidDisappear()
+        #expect(!prototype.hasTemporaryPlacement)
+        #expect(prototype.contentEntity.position == .zero)
+        startTrackedSpace(prototype)
+        #expect(!prototype.contentEntity.isEnabled)
+        #expect(prototype.canPlace)
+    }
+
+    @Test func persistentPlacementStillRequiresATrackedWorldAnchor() async {
+        let store = StubPlacementStore(placement: SavedPlacement(anchorID: UUID()))
+        let prototype = SpatialPrototype(store: store)
+        #expect(!prototype.usesTemporaryPlacement)
+        #expect(prototype.placementMode == .floor)
+        startTrackedSpace(prototype)
+        prototype.placementMode = .manualHeight
+        await prototype.placeInFront(of: FloorTestGeometry.device())
+        #expect(!prototype.hasTemporaryPlacement)
+        #expect(!prototype.contentEntity.isEnabled)
+        #expect(prototype.savedPlacement == store.placement)
+        #expect(store.saveCount == 0)
+    }
+
+    private func startTrackedSpace(_ prototype: SpatialPrototype) {
+        let world = StateTestProvider()
+        prototype.spaceDidAppear()
+        prototype.receiveSessionProviderState([world], state: .running, error: nil, worldProvider: world)
+        prototype.receiveDeviceTracking(isTracked: true)
+    }
+
     @Test func startsClosedWithRestoredMetadata() {
         let saved = SavedPlacement(anchorID: UUID())
         let store = StubPlacementStore(placement: saved)

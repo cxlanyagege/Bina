@@ -5,6 +5,41 @@ import XCTest
 
 @MainActor
 final class BundledCharacterFaceTests: XCTestCase {
+    func testAppearanceResetAndDebugIndicatorRespectSeparateControlGroups() async throws {
+        let f = try await FaceFixture()
+        XCTAssertFalse(f.motion.hasActiveDebugControls)
+        f.motion.isAttentionEnabled = false
+        f.motion.isHairPhysicsEnabled = false
+        f.face.followsDialogue = false
+        f.face.expression = .gentleSmile
+        f.face.eyeState = .uncoveredOpen
+        f.face.automaticBlink = false
+        XCTAssertFalse(f.motion.hasActiveDebugControls)
+
+        f.face.mouthPose = .round
+        XCTAssertTrue(f.motion.hasActiveDebugControls)
+        f.face.resetAppearance()
+        XCTAssertEqual(f.face.eyeState, .coveredClosed)
+        XCTAssertEqual(f.face.expression, .neutral)
+        XCTAssertTrue(f.face.automaticBlink)
+        XCTAssertFalse(f.face.followsDialogue)
+        XCTAssertEqual(f.face.mouthPose, .round)
+        XCTAssertFalse(f.motion.isAttentionEnabled)
+        XCTAssertFalse(f.motion.isHairPhysicsEnabled)
+        f.face.mouthPose = .relaxed
+        XCTAssertFalse(f.motion.hasActiveDebugControls)
+
+        f.motion.showsPhysicsDebug = true
+        XCTAssertTrue(f.motion.hasActiveDebugControls)
+        f.motion.showsPhysicsDebug = false
+        f.motion.pause()
+        XCTAssertFalse(f.motion.hasActiveDebugControls)
+        f.motion.showReference()
+        XCTAssertTrue(f.motion.hasActiveDebugControls)
+        f.motion.showNatural()
+        XCTAssertFalse(f.motion.hasActiveDebugControls)
+    }
+
     func testDialogueExpressionsReuseBoundedShapesAndPreserveBothEyeFormsAndSkeleton() async throws {
         let f = try await FaceFixture()
         f.face.automaticBlink = false

@@ -65,12 +65,11 @@ final class CharacterFaceMotion {
         playback.requestBlink()
     }
 
-    func resetPreview() {
+    /// Reset only settings owned by Appearance. Motion and debug preferences are independent.
+    func resetAppearance() {
         eyeState = .coveredClosed
         expression = .neutral
-        mouthPose = .relaxed
         automaticBlink = true
-        followsDialogue = true
         playback.cancelBlink()
     }
 

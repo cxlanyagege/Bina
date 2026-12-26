@@ -15,8 +15,7 @@ struct CharacterFaceControls: View {
             .accessibilityIdentifier("character.eyeState")
             Toggle("自然眨眼", isOn: $face.automaticBlink)
                 .disabled(face.eyeState == .coveredClosed)
-            Toggle("表情跟随对话", isOn: $face.followsDialogue)
-                .accessibilityIdentifier("character.dialogueExpression")
+            Text("手动表情").font(.headline)
             Picker("手动表情", selection: $face.expression) {
                 Text("中性").tag(CharacterFacePlayback.Expression.neutral)
                 Text("轻微微笑").tag(CharacterFacePlayback.Expression.gentleSmile)
@@ -24,19 +23,11 @@ struct CharacterFaceControls: View {
             }
             .pickerStyle(.segmented)
             .disabled(face.followsDialogue)
-            Picker("口型预览", selection: $face.mouthPose) {
-                Text("放松").tag(CharacterFacePlayback.MouthPose.relaxed)
-                Text("张口").tag(CharacterFacePlayback.MouthPose.open)
-                Text("圆口").tag(CharacterFacePlayback.MouthPose.round)
+            if face.followsDialogue {
+                Text("在「动作」中关闭「表情跟随对话」后，可手动选择表情。")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .pickerStyle(.segmented)
-            HStack {
-                Button("眨眼预览") { face.previewBlink() }
-                    .disabled(face.eyeState != .uncoveredOpen)
-                Button("还原面部设置") { face.resetPreview() }
-            }
-            Text("睁眼时可自然眨眼。表情可跟随对话，关闭后可手动预览；口型为手动预览。暂停会冻结面部，参考姿势显示原模型。")
-                .font(.caption).foregroundStyle(.secondary)
+            Button("还原面部设置") { face.resetAppearance() }
         }
         .disabled(!isPlaying)
     }

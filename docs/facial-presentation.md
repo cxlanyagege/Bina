@@ -61,13 +61,13 @@ Imported facial weights and materials are captured before any preview change. In
 
 ## Controls and lifecycle
 
-The control window adds a facial group with eye-state selection, natural-blink preference, an automatic dialogue-expression toggle, manual expression selection, mouth-shape selection, blink preview, and reset. Automatic expression is enabled by default and returns to a neutral baseline after a reply fades. Turn it off to use manual expression selection; the last manual choice is retained. Facial controls are available during normal playback. Blink controls are inactive in the covered state. The [dialogue-expression contract](dialogue-expression.md) defines the validated affect mapping, vocal coordination, short-term continuity, and separate headset acceptance for this later increment. No facial asset regeneration is required.
+Use Appearance → Face for eye state, natural blinking, manual expression and facial reset. Motion controls whether expressions follow dialogue. Expand Developer Debug in the main window to preview mouth shapes or trigger a blink. Automatic expression is enabled by default and returns to a neutral baseline after a reply fades. Turn it off to use manual expression selection; the last manual choice is retained. Facial controls are available during normal playback. Blink controls are inactive in the covered state. The [dialogue-expression contract](dialogue-expression.md) defines the validated affect mapping, vocal coordination, short-term continuity, and separate headset acceptance for this later increment. No facial asset regeneration is required.
 
 - Pause freezes the displayed facial state, including an in-progress transition or blink.
 - Hidden/inactive content freezes facial time; visibility recovery advances from the retained state with a bounded step.
 - Reference mode restores the exact imported weights and cover material, clears pending blink events, and freezes presentation. This diagnostic view can show the original source's open eyes behind its cover; it is not a third normal eye state.
 - Returning to natural playback starts from the canonical covered/closed state and smoothly reacquires the selected facial preferences. Body stance continues its existing reference-to-natural transition independently.
-- Reset restores covered/closed, neutral, relaxed mouth, and automatic blinking through the normal transition rules.
+- Facial reset restores closed eyes, the cover where available, neutral manual expression and automatic blinking. It preserves the dialogue setting in Motion and the selected debug mouth shape.
 - A facial failure restores source appearance and leaves body idle, head attention, and hair physics available.
 
 ## Reproduce the local repair
