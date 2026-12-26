@@ -178,6 +178,18 @@ Manual placement can support experiments, but does not satisfy the prepared-obje
 
 Expand evidence-backed episodic memory, nuanced character expression, user-controlled proactive behavior, richer motion, and additional objects according to observed experience gaps. Evaluate moving-object tracking and optional camera research independently. Do not assume future platform access in milestone commitments.
 
+### Columbina wardrobe
+
+The [wardrobe proposal](wardrobe.md) continues the local Blender studies through Phase 05. The following sequence is specific to wardrobe work and leaves the overall next-work queue unchanged.
+
+| Phase | Proposed work | Completion evidence |
+| --- | --- | --- |
+| 06 | Consolidate the two Phase 02 skin variants and compare all three rigs. | Both looks render on one base mesh. Record joint mappings, rest transforms, material slots, foot contacts, and any differences across assets. |
+| 07 | Export the refined body and test it in RealityKit. | Compare the imported shape targets and shoulder motion with Blender at rest, during each arm lift, and on return. Verify barefoot stance and floor contact. |
+| 08 | Fit a first custom outfit, preferably pajamas. | Inspect the neckline, cuffs, hem, and body coverage during bends, turns, and arm lifts. Record visible clipping and compare it with mesh intersections. |
+| 09 | Integrate the three categories in Bina. | Exercise switches in both directions, pause and reference behavior, unavailable assets, and recovery. Keep the existing Original, Light, and Simple tests passing. |
+| 10 | Evaluate the complete wardrobe on Apple Vision Pro. | Record switch latency, peak memory, sustained frame time, placement drift, and visible clipping during repeated changes with hair motion active. Compare with the current character on the same device. |
+
 ## Measurements
 
 Record device/system/app versions, room and lighting conditions, network conditions, character asset revision, and service configuration without credentials or unnecessary private content.

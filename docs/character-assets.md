@@ -144,6 +144,8 @@ Expression requests describe visible performance, not evidence of an internal em
 
 ## Materials, hair, and clothing
 
+The [Columbina wardrobe proposal](wardrobe.md) compares the current character export with the two body meshes developed in Blender and describes how each would support outfit changes.
+
 Treat the original look as a visual reference, not a transferable shader implementation.
 The static conversion uses portable Principled/USD Preview Surface materials. Original toon and sphere shading are not retained, so the result is an approximation requiring RealityKit and headset review. A missing shared `toon01.bmp` warning occurred during import; that shared toon reference is not used after material adaptation.
 Only connect texture opacity when the effective texture alpha contains transparency. Blender may expose four pixel channels for an RGB file; channel count alone can incorrectly classify opaque eye layers as transparent. Preserve intentional continuous opacity rather than applying a blanket cutout threshold. See the [Columbina eye-material correction](characters/columbina-model.md#eye-material-correction) for the source-specific evidence and regression checks.

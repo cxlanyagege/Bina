@@ -18,6 +18,7 @@ The user subsequently selected visionOS 27.2 as the minimum runtime for personal
 | [Spatial prototype](spatial-prototype.md) | Run the first D1 experiment and record actual device results. |
 | [Floor placement](floor-placement.md) | Understand live classified floors, preview/confirmation, sole contact, fallback, persistence compatibility, and headset checks. |
 | [Footwear and sole contact](footwear.md) | Review water-heel/barefoot selection, fixed foot calibration, mesh ownership, and matching contact correction. |
+| [Columbina wardrobe](wardrobe.md) | Compare the three proposed outfit categories, body meshes, material choices, and switching behavior. |
 | [Footwear mesh investigation](footwear-mesh-investigation.md) | Review the historical pass, renderer failure isolation, native-import correction, and verification evidence. |
 | [Head attention](head-attention.md) | Understand bounded neck/head motion, controls, lifecycle, and validation limits. |
 | [Secondary motion](secondary-motion.md) | Reproduce selected hair physics and review collision scope, controls, native cloth options, and verification. |
